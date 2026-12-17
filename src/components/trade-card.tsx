@@ -11,12 +11,9 @@ import { Input } from '@/components/ui/input';
 import { ResultReveal } from '@/components/result-reveal';
 import { stroopsToXlm, xlmToStroops, shortAddress, isPollableStatus, RESOLUTION_POLL_MS } from '@/lib/format';
 import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
-import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { estimateBuyOut, SLIPPAGE_TOLERANCE_BPS, withSlippageTolerance } from '@/lib/amm';
 import { useNextRound } from '@/lib/use-next-round';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
-
-/** 2% — how much worse a fill is allowed to be than the quote at click-time before the trade reverts instead of silently eating the difference. */
-const SLIPPAGE_TOLERANCE_BPS = 200;
 
 /**
  * Emit a lifecycle event to the host page when this widget is embedded in an

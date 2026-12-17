@@ -19,13 +19,11 @@ import {
   isPollableStatus,
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
-import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { estimateBuyOut, SLIPPAGE_TOLERANCE_BPS, withSlippageTolerance } from '@/lib/amm';
 import type { MarketStatus } from '@/lib/portfolio';
 import { useNextRound } from '@/lib/use-next-round';
 import { LogoMark } from '@/components/logo-mark';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
-
-const SLIPPAGE_TOLERANCE_BPS = 200; // 2%
 
 /**
  * Post a lifecycle event to the host page embedding this widget. Payloads

@@ -41,6 +41,9 @@ export function estimateBuyOut(
   return cpmmOut(reserveIn, reserveOut, effectiveIn);
 }
 
+/** 2% — how much worse a fill is allowed to be than the quote at click-time before the trade reverts instead of silently eating the difference. */
+export const SLIPPAGE_TOLERANCE_BPS = 200;
+
 /**
  * Applies a slippage tolerance (in bps, e.g. 200 = 2%) to an estimate to
  * get a `min_*_out` floor: if the actual on-chain result is worse than

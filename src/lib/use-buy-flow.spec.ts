@@ -19,7 +19,8 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries }),
 }));
 
-import { useBuyFlow, SLIPPAGE_TOLERANCE_BPS } from "./use-buy-flow";
+import { SLIPPAGE_TOLERANCE_BPS } from "./amm";
+import { useBuyFlow } from "./use-buy-flow";
 
 describe("useBuyFlow", () => {
   beforeEach(() => {
