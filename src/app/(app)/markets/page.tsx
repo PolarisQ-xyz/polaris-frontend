@@ -211,7 +211,9 @@ export default function AllMarketsPage() {
         </p>
       )}
       {markets && markets.length === 0 && (
-        <p className="text-sm text-[var(--muted)]">No markets yet — an admin can create one from /create.</p>
+        <p className="text-sm text-[var(--muted)]">
+          No markets are open right now. New rounds open automatically, so check back soon.
+        </p>
       )}
       {markets && markets.length > 0 && visible && visible.length === 0 && (
         <p className="text-sm text-[var(--muted)]">

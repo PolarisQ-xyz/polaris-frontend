@@ -75,7 +75,7 @@ export default function HomePage() {
       <div>
         <h1 className="mb-2 text-2xl font-bold">No open markets right now</h1>
         <p className="mb-4 text-sm text-[var(--muted)]">
-          Nothing&rsquo;s currently taking bets. Check what&rsquo;s already settled, or create a new one.
+          Nothing&rsquo;s currently taking bets. Check what&rsquo;s already settled.
         </p>
         <Link href="/markets" className="text-sm font-semibold text-[var(--accent-ink)] hover:underline">
           See all markets →
