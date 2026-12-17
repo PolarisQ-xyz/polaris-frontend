@@ -254,7 +254,14 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
                 </Button>
               </div>
 
-              <input
+              <label
+              htmlFor="embed-amount"
+              className="block text-xs font-medium text-[var(--muted)]"
+            >
+              Amount (XLM)
+            </label>
+            <input
+              id="embed-amount"
                 type="text"
                 inputMode="decimal"
                 value={amount}
