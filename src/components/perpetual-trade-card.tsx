@@ -9,11 +9,8 @@ import { Card, CardBody } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { stroopsToXlm, xlmToStroops, shortAddress } from '@/lib/format';
 import { redeemableValue } from '@/lib/portfolio';
-import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { estimateBuyOut, SLIPPAGE_TOLERANCE_BPS, withSlippageTolerance } from '@/lib/amm';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
-
-/** Same floor as `TradeCard` — see its doc comment. */
-const SLIPPAGE_TOLERANCE_BPS = 200;
 
 /**
  * `polaris-perpetual`'s trading widget — deliberately a separate component

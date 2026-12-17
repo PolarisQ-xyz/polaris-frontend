@@ -6,11 +6,8 @@ import { messageFromApiError } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { callAsWallet } from '@/lib/freighter-wallet';
 import { stroopsToXlm, xlmToStroops } from '@/lib/format';
-import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { estimateBuyOut, SLIPPAGE_TOLERANCE_BPS, withSlippageTolerance } from '@/lib/amm';
 import { qk } from '@/lib/query-keys';
-
-/** 2% — how much worse a fill is allowed to be than the quote at click-time before the trade reverts instead of silently eating the difference. */
-export const SLIPPAGE_TOLERANCE_BPS = 200;
 
 /** Minimal shape of the market state the buy flow needs to quote a fill. */
 export type BuyFlowState = { poolYes: string; poolNo: string };
