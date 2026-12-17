@@ -60,6 +60,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('EmbedMarketPage', () => {
+  it('labels the amount input', async () => {
+    m.queries = openQueries();
+    const { container } = renderPage();
+    await vi.waitFor(() => {
+      expect(container.querySelector('label[for="embed-amount"]')?.textContent).toContain(
+        'Amount (XLM)',
+      );
+    });
+    expect(container.querySelector('#embed-amount')).not.toBeNull();
+  });
+
   it('shows Loading… then the widget once the market loads', async () => {
     m.queries = {};
     await renderPage();
