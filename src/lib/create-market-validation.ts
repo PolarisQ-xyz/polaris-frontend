@@ -5,8 +5,13 @@
  * before any conversion, and nothing is submitted unless every field passes.
  */
 
-/** 100% expressed in basis points. */
-export const MAX_FEE_BPS = 10_000;
+/**
+ * Upper bound for `baseFeeBps` / `minFeeBps` (10% expressed in basis points).
+ * Must match `@Max(1000)` on `CreateMarketDto` in
+ * polaris-oracle/src/market/dto/create-market.dto.ts — the oracle rejects
+ * anything above it with a 400.
+ */
+export const MAX_FEE_BPS = 1_000;
 
 export type FeeField = 'graceMins' | 'baseFeeBps' | 'minFeeBps';
 
@@ -36,7 +41,7 @@ function parseNonNegativeInteger(raw: string): number | null {
 /**
  * Returns either the converted payload values or a per-field error map —
  * never both. Rules: every field is a non-negative whole number, grace is at
- * least 1 minute, and the fee curve satisfies `0 ≤ min ≤ base ≤ 10000`.
+ * least 1 minute, and the fee curve satisfies `0 ≤ min ≤ base ≤ MAX_FEE_BPS`.
  */
 export function validateFeeFields(
   inputs: FeeFieldInputs,
@@ -54,14 +59,14 @@ export function validateFeeFields(
   if (base === null) {
     errors.baseFeeBps = 'Enter the base fee as a whole number of basis points.';
   } else if (base > MAX_FEE_BPS) {
-    errors.baseFeeBps = `Base fee can't exceed ${MAX_FEE_BPS} bps (100%).`;
+    errors.baseFeeBps = `Base fee can't exceed ${MAX_FEE_BPS} bps (10%).`;
   }
 
   const min = parseNonNegativeInteger(inputs.minFeeBps);
   if (min === null) {
     errors.minFeeBps = 'Enter the min fee as a whole number of basis points.';
   } else if (min > MAX_FEE_BPS) {
-    errors.minFeeBps = `Min fee can't exceed ${MAX_FEE_BPS} bps (100%).`;
+    errors.minFeeBps = `Min fee can't exceed ${MAX_FEE_BPS} bps (10%).`;
   } else if (base !== null && base <= MAX_FEE_BPS && min > base) {
     errors.minFeeBps =
       'Min fee must be at or below the base fee — the fee starts at the base and decays toward the min as volume grows.';

@@ -91,7 +91,7 @@ describe('CreateMarketPage', () => {
     ['empty base fee', { baseFee: '' }, /base fee/i],
     ['non-numeric min fee', { minFee: 'abc' }, /min fee/i],
     ['inverted fee curve', { baseFee: '100', minFee: '500' }, /at or below the base fee/],
-    ['fee above 10000 bps', { baseFee: '15000' }, /10000 bps/],
+    ['fee above 1000 bps', { baseFee: '1001' }, /1000 bps/],
   ])('blocks submit on %s with a field-specific message (#99/#100)', async (_name, overrides, message) => {
     await fillAndSubmit(overrides);
     expect(m.createMarket).not.toHaveBeenCalled();
