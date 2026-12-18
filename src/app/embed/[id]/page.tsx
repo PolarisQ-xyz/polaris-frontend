@@ -19,7 +19,7 @@ import {
   isPollableStatus,
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
-import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { estimateBuyOut, exceedsPoolDepth, maxPoolDepthCollateral, withSlippageTolerance } from '@/lib/amm';
 import type { MarketStatus } from '@/lib/portfolio';
 import { useNextRound } from '@/lib/use-next-round';
 import { LogoMark } from '@/components/logo-mark';
@@ -158,6 +158,24 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
     }
   }, [amount, side, state, fee]);
 
+  // Pool-depth preflight: the contract reverts any buy whose bonus shares
+  // reach half the output reserve, so disable Buy and show the largest
+  // accepted amount for this pool instead of letting the user sign a revert.
+  const poolDepthMaxStroops = useMemo(() => {
+    if (!state || !fee) return null;
+    try {
+      const stroops = xlmToStroops(amount);
+      if (stroops <= 0n) return null;
+      const poolYes = BigInt(state.poolYes);
+      const poolNo = BigInt(state.poolNo);
+      if (!exceedsPoolDepth(side, stroops, poolYes, poolNo, fee.feeBps)) return null;
+      return maxPoolDepthCollateral(side, poolYes, poolNo, fee.feeBps);
+    } catch {
+      return null;
+    }
+  }, [amount, side, state, fee]);
+  const exceedsDepth = poolDepthMaxStroops !== null;
+
   if (!market) {
     return <div className="p-4 text-sm text-[var(--muted)]">Loading…</div>;
   }
@@ -168,6 +186,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
 
   async function handleTrade() {
     if (!state || !fee) return;
+    if (exceedsDepth) return;
     setTxError(null);
     setTxResult(null);
 
@@ -269,8 +288,14 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
                 </p>
               )}
 
+              {exceedsDepth && poolDepthMaxStroops !== null && (
+                <p className="text-xs text-[var(--danger)]">
+                  Max for this pool is ~{stroopsToXlm(poolDepthMaxStroops.toString())} XLM
+                </p>
+              )}
+
               {wallet ? (
-                <Button onClick={handleTrade} disabled={busy} className="w-full">
+                <Button onClick={handleTrade} disabled={busy || exceedsDepth} className="w-full">
                   {busy ? 'Trading…' : `Buy ${side}`}
                 </Button>
               ) : showEmailFallback ? (
