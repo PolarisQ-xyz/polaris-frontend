@@ -37,6 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -112,5 +113,81 @@ describe('WalletProvider actions', () => {
     expect(ctx.wallet).toBeNull();
     expect(ctx.emailStep).toBe('idle');
     expect(ctx.error).toBeNull();
+  });
+});
+
+describe('WalletProvider sign-out persistence (#112)', () => {
+  it('Freighter sign-out persists across remount and suppresses silent restore', async () => {
+    vi.mocked(getConnectedAddress).mockResolvedValue('GFREIGHTER' as never);
+    await mount();
+    await flush();
+    expect(ctx.wallet).toEqual({ kind: 'freighter', address: 'GFREIGHTER' });
+
+    await act(async () => ctx.logout());
+    expect(ctx.wallet).toBeNull();
+    expect(window.localStorage.getItem('polaris.signedOut')).toBe('1');
+
+    // Remount (simulates reload): Freighter still reports the address, but the flag wins.
+    cleanup();
+    await mount();
+    await flush();
+    expect(ctx.wallet).toBeNull();
+    expect(getConnectedAddress).toHaveBeenCalledTimes(1);
+  });
+
+  it('explicit connect clears the signed-out flag and restores the wallet', async () => {
+    window.localStorage.setItem('polaris.signedOut', '1');
+    vi.mocked(connectFreighter).mockResolvedValue('GFREIGHTER' as never);
+    await mount();
+    await flush();
+    expect(ctx.wallet).toBeNull();
+
+    await act(async () => {
+      await ctx.connectWallet();
+    });
+    expect(ctx.wallet).toEqual({ kind: 'freighter', address: 'GFREIGHTER' });
+    expect(window.localStorage.getItem('polaris.signedOut')).toBeNull();
+  });
+
+  it('email logout only clears local state after api.emailLogout() resolves', async () => {
+    vi.mocked(api.getEmailSession).mockResolvedValue({ address: 'GEMAIL' } as never);
+    let resolveLogout: () => void = () => {};
+    vi.mocked(api.emailLogout).mockImplementation(
+      () => new Promise((resolve) => (resolveLogout = () => resolve(undefined as never))),
+    );
+    await mount();
+    await flush();
+    expect(ctx.wallet).toEqual({ kind: 'email', address: 'GEMAIL' });
+
+    let pending: Promise<void> = Promise.resolve();
+    await act(async () => {
+      pending = ctx.logout();
+    });
+    // Backend call still pending: the wallet must stay signed in.
+    expect(ctx.wallet).toEqual({ kind: 'email', address: 'GEMAIL' });
+
+    await act(async () => {
+      resolveLogout();
+      await pending;
+    });
+    expect(ctx.wallet).toBeNull();
+    expect(api.emailLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('failed email logout keeps the wallet signed in with a retryable error', async () => {
+    vi.mocked(api.getEmailSession).mockResolvedValue({ address: 'GEMAIL' } as never);
+    vi.mocked(api.emailLogout).mockRejectedValueOnce(new Error('backend blip'));
+    await mount();
+    await flush();
+
+    await act(async () => ctx.logout());
+    expect(ctx.wallet).toEqual({ kind: 'email', address: 'GEMAIL' });
+    expect(ctx.error).toBe("Couldn't sign out — try again");
+
+    // Retry succeeds and clears local state.
+    await act(async () => ctx.logout());
+    expect(ctx.wallet).toBeNull();
+    expect(ctx.error).toBeNull();
+    expect(api.emailLogout).toHaveBeenCalledTimes(2);
   });
 });
