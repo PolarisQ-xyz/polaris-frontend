@@ -8,6 +8,7 @@ generates the snippet below with the correct origin and contract id filled in.
 
 ```html
 <iframe
+  id="polaris-<contractId>"
   src="https://<polaris-origin>/embed/<contractId>"
   width="360" height="420"
   style="border:0;border-radius:16px;overflow:hidden"
@@ -16,7 +17,18 @@ generates the snippet below with the correct origin and contract id filled in.
   referrerpolicy="strict-origin-when-cross-origin"
   loading="lazy"
 ></iframe>
+<script>
+  window.addEventListener('message', function (e) {
+    if (e.origin !== 'https://<polaris-origin>' || !e.data || e.data.type !== 'polaris:resize') return;
+    var f = document.getElementById('polaris-<contractId>');
+    if (f && typeof e.data.height === 'number') f.style.height = e.data.height + 'px';
+  });
+</script>
 ```
+
+The `<script>` block keeps the iframe's height in sync with the widget's
+content (see [Sizing](#sizing)). Keep the `id` and the origin check in place
+when you copy it.
 
 ## Host page CSP
 
@@ -52,8 +64,22 @@ Do **not** add `allow-top-navigation`; the widget never needs to navigate your p
 
 The widget is designed for **360×420**. It lays out responsively down to
 about 300px wide; below that, content scrolls. Set `width="100%"` with a
-`max-width` on a wrapper if you want it fluid. There is currently no
-auto-resize message — pick a fixed height.
+`max-width` on a wrapper if you want it fluid.
+
+**Auto-resize:** the widget posts `polaris:resize` with its content height on
+mount and whenever that height changes (taller states such as the email
+fallback, result reveal, or multi-line errors). The snippet's listener applies
+that height to the iframe, so the widget grows and shrinks with its content.
+Only the height is adjusted; the width stays whatever you set.
+
+**Fixed height still needed when:**
+
+- The host page can't run the listener script (no JavaScript, or a CSP that
+  blocks inline scripts). The iframe then stays at the `height` attribute
+  you set, so use `height="420"` or a value that fits the tallest state you
+  want to show.
+- You remove the listener but keep the iframe. Without it nothing updates the
+  height.
 
 ## Wallet and login behavior
 
@@ -81,9 +107,11 @@ a message.
 | `polaris:connected` | A wallet has connected inside the embed. | `{ type }` |
 | `polaris:trade` | A trade has been confirmed on-chain. | `{ type, side, txHash }` |
 | `polaris:resolved` | The embedded market has resolved. | `{ type }` |
+| `polaris:resize` | The widget mounts, and again whenever its content height changes. | `{ type, height }` |
 
 `side` is `"yes"` or `"no"`; `txHash` is the Stellar transaction hash of the
-confirmed trade. Payloads never include wallet addresses, balances, or
+confirmed trade. `height` is the widget's content height in CSS pixels
+(a number). Payloads never include wallet addresses, balances, or
 position sizes.
 
 ### Listening on the host page
@@ -109,6 +137,10 @@ window.addEventListener('message', (event) => {
       break;
     case 'polaris:resolved':
       // The market resolved — update your own UI if needed.
+      break;
+    case 'polaris:resize':
+      // Content height changed: { height }. The snippet's listener already
+      // applies it; handle it here only for custom layouts.
       break;
   }
 });
