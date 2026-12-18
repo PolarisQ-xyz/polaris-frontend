@@ -58,12 +58,13 @@ export function xlmToStroops(input: string): bigint {
  * Convert cents to a USD string with exact fractional digits (no grouping).
  * Intended for input round-trips; use `formatUsd` for display.
  */
-export function centsToUsd(cents: number): string {
-  const negative = cents < 0;
-  const abs = Math.abs(Math.trunc(cents));
-  const whole = Math.floor(abs / 100);
-  const frac = abs % 100;
-  return `${negative ? '-' : ''}$${whole}.${frac.toString().padStart(2, '0')}`;
+export function centsToUsd(cents: bigint | number): string {
+  const value = typeof cents === 'bigint' ? cents : BigInt(Math.trunc(cents));
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const whole = abs / 100n;
+  const frac = abs % 100n;
+  return `${negative ? '-' : ''}$${whole.toString()}.${frac.toString().padStart(2, '0')}`;
 }
 
 /**

@@ -62,6 +62,15 @@ describe('centsToUsd', () => {
     expect(centsToUsd(1234)).toBe('$12.34');
     expect(centsToUsd(5)).toBe('$0.05');
   });
+
+  it('formats zero', () => {
+    expect(centsToUsd(0n)).toBe('$0.00');
+  });
+
+  it('formats negative amounts with a leading sign', () => {
+    expect(centsToUsd(-150n)).toBe('-$1.50');
+    expect(centsToUsd(-5n)).toBe('-$0.05');
+  });
 });
 
 describe('formatUsd', () => {
