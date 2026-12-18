@@ -199,121 +199,98 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
   return (
     <div ref={rootRef} className="p-3">
       <Card>
-        <CardBody className="space-y-3 p-4">
-          <div className="flex items-center justify-between">
-            <a
-              href={openInPolarisHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--fg)]"
-            >
-              <LogoMark className="h-4 w-4" />
-              Polaris
-            </a>
-            <AuthControls />
-          </div>
-
-          <div className="space-y-1">
-            <h1 className="text-base font-semibold leading-snug">{market.question}</h1>
-            <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
-              <span>{statusLabel(market.status)}</span>
-              {price && <span>· {centsToUsd(price.yesCents)} Yes</span>}
+        <CardBody className="space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h1 className="text-base font-semibold leading-tight">{market.question}</h1>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                {statusLabel(market.status)}
+                {price && <span> · {Math.round(price.yesBps / 100)}% Yes</span>}
+              </p>
             </div>
+            <LogoMark className="h-6 w-6 shrink-0" />
           </div>
 
-          {state && (
-            <OddsBar
-              poolYes={BigInt(state.poolYes)}
-              poolNo={BigInt(state.poolNo)}
-            />
-          )}
-
-          {market.status === 'resolved' && state && (
-            <ResultReveal
-              market={market}
-              state={state}
-              position={pos}
-              onChainStatus={onChainStatus}
-            />
-          )}
+          <OddsBar yes={price?.yesBps ?? 5000} no={price?.noBps ?? 5000} />
 
           {isOpen && (
             <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="flex gap-2">
                 <Button
                   variant={side === 'Yes' ? 'primary' : 'secondary'}
                   onClick={() => setSide('Yes')}
+                  className="flex-1"
                 >
                   Yes
                 </Button>
                 <Button
                   variant={side === 'No' ? 'primary' : 'secondary'}
                   onClick={() => setSide('No')}
+                  className="flex-1"
                 >
                   No
                 </Button>
               </div>
-
               <input
-                type="text"
-                inputMode="decimal"
+                type="number"
+                min="0"
+                step="1"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 className="w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
-                placeholder="Amount (XLM)"
+                aria-label="Amount in XLM"
               />
-
               {payoutPreview && (
                 <p className="text-xs text-[var(--muted)]">
-                  Potential payout: {payoutPreview} XLM
+                  Est. payout: {payoutPreview} XLM
                 </p>
               )}
-
-              {wallet ? (
-                <Button onClick={handleTrade} disabled={busy} className="w-full">
-                  {busy ? 'Trading…' : `Buy ${side}`}
-                </Button>
-              ) : showEmailFallback ? (
-                <div className="space-y-2">
-                  <AuthControls />
-                  {emailSessionBlocked && (
-                    <p className="text-xs text-[var(--muted)]">
-                      Your browser blocked the session cookie inside this embed.{' '}
-                      <a
-                        href={openInPolarisHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline"
-                      >
-                        Open in Polaris
-                      </a>{' '}
-                      to trade.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <Button onClick={handleTrade} disabled={busy || connecting} className="w-full">
-                  {connecting ? 'Connecting…' : 'Connect wallet'}
-                </Button>
-              )}
-
-              {walletError && !wallet && (
-                <p className="text-xs text-[var(--danger)]">{walletError}</p>
-              )}
-              {txError && <p className="text-xs text-[var(--danger)]">{txError}</p>}
-              {txResult && (
-                <p className="text-xs text-[var(--muted)]">
-                  Trade submitted: {shortAddress(txResult)}
-                </p>
-              )}
+              <Button onClick={handleTrade} disabled={busy || connecting} className="w-full">
+                {busy ? 'Buying…' : `Buy ${side}`}
+              </Button>
+              {txResult && <p className="text-xs text-[var(--muted)]">Tx: {shortAddress(txResult)}</p>}
+              {txError && <p className="text-xs text-red-500">{txError}</p>}
             </div>
+          )}
+
+          {!isOpen && (
+            <ResultReveal market={market} state={state ?? null} position={pos} />
+          )}
+
+          {showEmailFallback && !emailSessionBlocked && (
+            <div className="space-y-2">
+              <AuthControls onEmailSessionBlocked={() => setEmailSessionBlocked(true)} />
+            </div>
+          )}
+
+          {emailSessionBlocked && (
+            <p className="text-xs text-[var(--muted)]">
+              Sign-in is blocked inside this embed.{' '}
+              <a href={openInPolarisHref} target="_blank" rel="noreferrer" className="underline">
+                Open in Polaris
+              </a>
+            </p>
+          )}
+
+          {walletError && !wallet && (
+            <p className="text-xs text-red-500">{walletError}</p>
           )}
 
           {nextRound && (
             <p className="text-xs text-[var(--muted)]">
-              Next round opens {nextRound.label}
+              Next round:{' '}
+              <a href={`/market/${nextRound.id}`} className="underline">
+                {nextRound.question}
+              </a>
             </p>
           )}
+
+          <p className="text-[10px] text-[var(--muted)]">
+            Powered by Polaris ·{' '}
+            <a href={openInPolarisHref} target="_blank" rel="noreferrer" className="underline">
+              Open in Polaris
+            </a>
+          </p>
         </CardBody>
       </Card>
     </div>
