@@ -8,7 +8,7 @@
 /** 100% expressed in basis points. */
 export const MAX_FEE_BPS = 10_000;
 
-export type FeeField = 'graceMins' | 'baseFeeBps' | 'minFeeBps';
+export type FeeField = 'graceMins' | 'baseFeeBps' | 'minFeeBps' | 'liquidityXlm';
 
 export interface FeeFieldInputs {
   graceMins: string;
@@ -31,6 +31,24 @@ function parseNonNegativeInteger(raw: string): number | null {
   if (!NON_NEGATIVE_INTEGER.test(trimmed)) return null;
   const value = Number(trimmed);
   return Number.isSafeInteger(value) ? value : null;
+}
+
+const XLM_AMOUNT = /^(\d+(\.\d{1,7})?|\.\d{1,7})$/;
+
+/**
+ * Initial liquidity must be a positive XLM amount with at most 7 decimals.
+ * A pool seeded with 0 has no reserves, so every buy would fail (#347).
+ * Returns the field error message, or `null` when the amount is valid.
+ */
+export function validateInitialLiquidity(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!XLM_AMOUNT.test(trimmed)) {
+    return 'Enter the initial liquidity as an XLM amount with up to 7 decimals, e.g. 1000 or 1000.5.';
+  }
+  if (!(Number(trimmed) > 0)) {
+    return 'Initial liquidity must be greater than 0, or the market has no reserves to trade against.';
+  }
+  return null;
 }
 
 /**
