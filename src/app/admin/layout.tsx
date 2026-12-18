@@ -14,6 +14,7 @@ function AdminGate({ children }: { children: React.ReactNode }) {
   // `adminKey` change, so binding directly would fire one request per
   // keystroke while typing instead of once on submit.
   const [draft, setDraft] = useState('');
+  const rejected = status === 'invalid' && !!adminKey;
 
   if (status === 'valid') {
     return (
@@ -55,18 +56,26 @@ function AdminGate({ children }: { children: React.ReactNode }) {
             }}
             className="space-y-3"
           >
+            <label htmlFor="admin-key" className="sr-only">
+              Admin key
+            </label>
             <Input
+              id="admin-key"
               type="password"
               autoFocus
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="x-admin-key"
+              aria-invalid={rejected || undefined}
+              aria-describedby={rejected ? 'admin-key-error' : undefined}
             />
             <Button type="submit" className="w-full" disabled={!draft || status === 'checking'}>
               {status === 'checking' ? 'Checking…' : 'Continue'}
             </Button>
-            {status === 'invalid' && adminKey && (
-              <p className="text-sm text-[var(--no)]">That key was rejected.</p>
+            {rejected && (
+              <p id="admin-key-error" role="alert" className="text-sm text-[var(--no)]">
+                That key was rejected.
+              </p>
             )}
           </form>
           <p className="mt-4 text-xs text-[var(--faint)]">
