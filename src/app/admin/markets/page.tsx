@@ -1,10 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { api, mutationErrorMessage } from '@/lib/api';
-import type { Market } from '@/lib/types';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, mutationErrorMessage, type WatchedMarket } from '@/lib/api';
+import { useAdminKey } from '@/lib/admin-key-provider';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardBody } from '@/components/ui/card';
 import { cn } from '@/lib/cn';
 import { centsToUsd, shortAddress } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
@@ -32,7 +34,10 @@ const FILTERS: { key: FilterKey; label: string; match: (market: WatchedMarket) =
 
 /** Relocated from `(app)/admin/page.tsx` verbatim (minus the admin-key input, now handled once by `admin/layout.tsx`'s gate) as part of the dashboard rebuild — see the other `admin/*` pages for what's actually new. */
 export default function AdminMarketsPage() {
+  const { adminKey } = useAdminKey();
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<FilterKey>('attention');
 
