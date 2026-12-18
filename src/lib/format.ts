@@ -128,5 +128,15 @@ export function isPollableStatus(status: string | undefined): boolean {
   return status === 'watching' || status === 'pending';
 }
 
+/**
+ * Whether a market still accepts trades. The contract rejects `buy` once
+ * `now >= expiry` even while the oracle still reports `watching`, so status
+ * alone isn't enough: past expiry the market is closed until settlement
+ * starts. `expiry` is unix seconds.
+ */
+export function isTradable(market: { status: string; expiry: number }, nowMs = Date.now()): boolean {
+  return market.status === 'watching' && market.expiry * 1000 > nowMs;
+}
+
 /** Short-interval polling isn't real push (no websocket/SSE exists) — frequent enough to feel near-instant around an expiry without hammering the backend indefinitely. */
 export const RESOLUTION_POLL_MS = 8_000;
