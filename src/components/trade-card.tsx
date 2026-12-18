@@ -1,5 +1,7 @@
 'use client';
 
+import { useFormatStroops } from '@/lib/display-currency';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, messageFromApiError } from '@/lib/api';
@@ -73,6 +75,7 @@ export function TradeCard({
   const queryClient = useQueryClient();
 
   const [side, setSide] = useState<'Yes' | 'No'>('Yes');
+  const formatStroops = useFormatStroops();
   const [amount, setAmount] = useState('10');
   const [busy, setBusy] = useState(false);
   const [txResult, setTxResult] = useState<string | null>(null);
@@ -215,9 +218,8 @@ export function TradeCard({
       const estimate = stroops + bonus;
       const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
       return {
-        payout: stroopsToXlm(estimate.toString()),
+        payout: estimate,
         minSharesOut,
-        minReceived: stroopsToXlm(minSharesOut.toString()),
       };
     } catch {
       return null;
@@ -228,7 +230,7 @@ export function TradeCard({
   // (minus a small reserve for Freighter's own network fee), disable Buy and
   // show the available balance instead of letting the user sign a tx that
   // will only fail at the contract/RPC layer.
-  const balanceStroops = walletBalance != null ? BigInt(walletBalance) : null;
+  const balanceStroops = walletBalance != null ? BigInt(walletBalance.balanceStroops) : null;
   const amountStroops = useMemo(() => {
     try {
       return xlmToStroops(amount);
@@ -369,14 +371,14 @@ export function TradeCard({
             </label>
             {rolloverAmount > 0n && (
               <p className="text-[11px] text-[var(--faint)]">
-                Funded by your {stroopsToXlm(rolloverAmount)} XLM winnings from last round
+                Funded by your {formatStroops(rolloverAmount)} winnings from last round
               </p>
             )}
 
             <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm">
               {payoutPreview ? (
                 <>
-                  You get <span className="font-semibold">{payoutPreview} XLM</span> if {side.toUpperCase()}{' '}
+                  You get <span className="font-semibold">{formatStroops(payoutPreview.payout)}</span> if {side.toUpperCase()}{' '}
                   wins <span className="text-[var(--faint)]">(you stake {amount || '0'} XLM)</span>
                 </>
               ) : (
@@ -410,7 +412,7 @@ export function TradeCard({
 
         {pos && (
           <div className="mt-4 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">
-            Your position: {stroopsToXlm(pos.yes)} YES / {stroopsToXlm(pos.no)} NO
+            Your position: {formatStroops(pos.yes)} YES / {formatStroops(pos.no)} NO
           </div>
         )}
         {txResult && (

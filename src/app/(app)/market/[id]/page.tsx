@@ -1,5 +1,7 @@
 'use client';
 
+import { useFormatStroops } from '@/lib/display-currency';
+
 import { use, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -12,13 +14,13 @@ import { TradeCard } from '@/components/trade-card';
 import {
   centsToUsd,
   statusLabel,
-  stroopsToXlm,
   isPollableStatus,
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
 import { useCountdown } from '@/lib/use-countdown';
 
 export default function MarketDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const formatStroops = useFormatStroops();
   const { id } = use(params);
   // Carried by ResultReveal's "Next round is live" link when this market is
   // a resolved predecessor's auto-rolled successor — see TradeCard's
@@ -130,7 +132,7 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
         <div className="mb-4 text-sm text-[var(--muted)]">
           {nowCents != null ? (
             <>
-              XLM now: <span className="font-semibold text-[var(--fg)]">{centsToUsd(nowCents)}</span>
+              XLM now: <span className="font-semibold text-[var(--ink)]">{centsToUsd(nowCents)}</span>
               {distancePct != null && (
                 <span className="ml-1">
                   ({distancePct >= 0 ? '▲' : '▼'} {Math.abs(distancePct).toFixed(1)}%{' '}
@@ -172,7 +174,7 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
                 <div>
                   <div className="text-[var(--faint)]">Pool (YES/NO)</div>
                   <div className="font-semibold">
-                    {stroopsToXlm(state.poolYes)} / {stroopsToXlm(state.poolNo)}
+                    {formatStroops(state.poolYes)} / {formatStroops(state.poolNo)}
                   </div>
                 </div>
                 <div>

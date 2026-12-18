@@ -1,5 +1,7 @@
 'use client';
 
+import { useFormatStroops } from '@/lib/display-currency';
+
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useWallet } from '@/lib/wallet-provider';
@@ -8,7 +10,7 @@ import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AuthControls } from '@/components/auth-controls';
-import { centsToUsd, stroopsToXlm } from '@/lib/format';
+import { centsToUsd } from '@/lib/format';
 import { didWin, markToMarket, redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { qk } from '@/lib/query-keys';
 
@@ -44,6 +46,7 @@ function PositionGate({
 }
 
 function PositionRow({ contractId }: { contractId: string }) {
+  const formatStroops = useFormatStroops();
   const { wallet } = useWallet();
   const { data: market } = useQuery({
     queryKey: ['market', contractId],
@@ -91,11 +94,11 @@ function PositionRow({ contractId }: { contractId: string }) {
           <div>
             <div className="text-sm font-semibold">Will XLM be ≥ {centsToUsd(market.strikePriceCents)}?</div>
             <div className="mt-1 text-xs text-[var(--muted)]">
-              {stroopsToXlm(pos.yes)} YES / {stroopsToXlm(pos.no)} NO
+              {formatStroops(pos.yes)} YES / {formatStroops(pos.no)} NO
             </div>
           </div>
           <div className="text-right">
-            <div className="text-sm font-semibold">{value === null ? '—' : `${stroopsToXlm(value)} XLM`}</div>
+            <div className="text-sm font-semibold">{value === null ? '—' : formatStroops(value)}</div>
             <div className="mt-1">
               {win === true && <Badge tone="yes">won</Badge>}
               {win === false && <Badge tone="no">lost</Badge>}
@@ -122,6 +125,7 @@ function PositionRow({ contractId }: { contractId: string }) {
  * open, or the fixed termination payout once closed.
  */
 function PerpetualPositionRow({ contractId }: { contractId: string }) {
+  const formatStroops = useFormatStroops();
   const { wallet } = useWallet();
   const { data: perpetual } = useQuery({
     queryKey: qk.perpetual.detail(contractId),
@@ -167,11 +171,11 @@ function PerpetualPositionRow({ contractId }: { contractId: string }) {
           <div>
             <div className="text-sm font-semibold">XLM/USD perpetual</div>
             <div className="mt-1 text-xs text-[var(--muted)]">
-              {stroopsToXlm(pos.yes)} YES / {stroopsToXlm(pos.no)} NO
+              {formatStroops(pos.yes)} YES / {formatStroops(pos.no)} NO
             </div>
           </div>
           <div className="text-right">
-            <div className="text-sm font-semibold">{value === null ? '—' : `${stroopsToXlm(value)} XLM`}</div>
+            <div className="text-sm font-semibold">{value === null ? '—' : formatStroops(value)}</div>
             <div className="mt-1">
               <Badge tone={isOpen ? 'accent' : 'neutral'}>{isOpen ? 'mark-to-market' : 'terminated'}</Badge>
             </div>
