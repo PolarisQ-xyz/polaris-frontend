@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, isUnauthorized } from './api';
 
 const STORAGE_KEY = 'polaris.adminKey';
@@ -44,6 +45,7 @@ const AdminKeyContext = createContext<AdminKeyContextValue | null>(null);
 export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
   const [adminKey, setAdminKeyState] = useState('');
   const [status, setStatus] = useState<AdminKeyStatus>('unset');
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     // Same hydration-mismatch reasoning as use-admin-key.ts: sessionStorage
@@ -94,8 +96,16 @@ export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
     window.sessionStorage.setItem(STORAGE_KEY, key);
   }, []);
 
+  const lock = useCallback(() => {
+    window.sessionStorage.removeItem(STORAGE_KEY);
+    setAdminKeyState('');
+    // Drop cached admin data so the previous operator's figures aren't
+    // still in memory once the gate is back up.
+    queryClient.removeQueries({ queryKey: ['admin'] });
+  }, [queryClient]);
+
   return (
-    <AdminKeyContext.Provider value={{ adminKey, setAdminKey, status }}>{children}</AdminKeyContext.Provider>
+    <AdminKeyContext.Provider value={{ adminKey, setAdminKey, status, lock }}>{children}</AdminKeyContext.Provider>
   );
 }
 
