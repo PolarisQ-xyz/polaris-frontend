@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   stroopsToXlm,
+  formatXlm,
   xlmToStroops,
   centsToUsd,
+  formatUsd,
   formatStroops,
   formatCountdown,
   formatDateTime,
@@ -20,6 +22,21 @@ describe('stroopsToXlm', () => {
 
   it('supports negative amounts', () => {
     expect(stroopsToXlm(-12_345_678n)).toBe('-1.23');
+  });
+});
+
+describe('formatXlm', () => {
+  it('groups thousands in the integer part', () => {
+    expect(formatXlm('12345675000000')).toBe('1,234,567.50 XLM');
+  });
+
+  it('keeps exact fractional digits', () => {
+    expect(formatXlm('10000000')).toBe('1.00 XLM');
+    expect(formatXlm('12345678')).toBe('1.23 XLM');
+  });
+
+  it('supports negative amounts', () => {
+    expect(formatXlm(-12_345_678n)).toBe('-1.23 XLM');
   });
 });
 
@@ -47,11 +64,21 @@ describe('centsToUsd', () => {
   });
 });
 
+describe('formatUsd', () => {
+  it('groups thousands in the integer part', () => {
+    expect(formatUsd(123450)).toBe('$1,234.50');
+  });
+});
+
 describe('formatStroops', () => {
   it('formats stroops, xlm and usd', () => {
     expect(formatStroops('12345678', 'stroops')).toBe('12,345,678 stroops');
     expect(formatStroops('12345678', 'xlm')).toBe('1.23 XLM');
     expect(formatStroops('10000000', 'usd', 50)).toBe('≈ $0.50');
+  });
+
+  it('groups large xlm amounts', () => {
+    expect(formatStroops('12345675000000', 'xlm')).toBe('1,234,567.50 XLM');
   });
 
   it('falls back to XLM when no usd rate is available', () => {
