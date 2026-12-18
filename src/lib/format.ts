@@ -1,132 +1,141 @@
 const STROOPS_PER_XLM = 10_000_000n;
+const XLM_DECIMALS = 7;
+const XLM_DISPLAY_DECIMALS = 2;
+
+const groupingFormatter = new Intl.NumberFormat(undefined, { useGrouping: true });
+
+function groupInteger(whole: bigint): string {
+  return groupingFormatter.format(whole);
+}
 
 /**
- * Native XLM (and this market's collateral/shares) use 7 decimal places.
- *
- * Negative inputs are supported: the magnitude is formatted and a leading
- * `-` is prepended, so `stroopsToXlm(-12_345_678n)` returns `"-1.23"`.
+ * Convert stroops to an XLM string with exact fractional digits (no grouping).
+ * Intended for input round-trips; use `formatXlm` for display.
  */
-export function stroopsToXlm(stroops: string | bigint, fractionDigits = 2): string {
+export function stroopsToXlm(stroops: bigint | string): string {
   const value = typeof stroops === 'string' ? BigInt(stroops) : stroops;
   const negative = value < 0n;
   const abs = negative ? -value : value;
   const whole = abs / STROOPS_PER_XLM;
   const frac = abs % STROOPS_PER_XLM;
-  const fracStr = frac.toString().padStart(7, '0').slice(0, fractionDigits);
+  const fracStr = frac.toString().padStart(XLM_DECIMALS, '0').slice(0, XLM_DISPLAY_DECIMALS);
   return `${negative ? '-' : ''}${whole.toString()}.${fracStr}`;
 }
 
 /**
- * Throws a human-readable `Error` (not a raw `BigInt()` `SyntaxError`) for
- * anything that isn't a plain non-negative decimal — e.g. `1,000` from a
- * comma-thousands-separator locale, or stray text. `messageFromApiError`
- * already passes a plain `Error`'s `.message` straight through unmodified
- * when it contains no JSON body, so a clean message here is the whole fix;
- * no new error type or extra handling needed at any call site.
+ * Format stroops as a display-ready XLM amount with thousands separators
+ * and two fractional digits, e.g. `1,234,567.50 XLM`.
  */
-export function xlmToStroops(xlm: string): bigint {
-  const trimmed = xlm.trim();
-  if (!/^(\d+(\.\d+)?|\.\d+)$/.test(trimmed)) {
-    throw new Error('Enter a valid amount, e.g. 10 or 10.5');
-  }
-  const [whole, frac = ''] = trimmed.split('.');
-  if (frac.length > 7) {
-    throw new Error('XLM supports at most 7 decimal places');
-  }
-  const fracPadded = frac.padEnd(7, '0');
-  return BigInt(whole || '0') * STROOPS_PER_XLM + BigInt(fracPadded || '0');
-}
-
-export function centsToUsd(cents: string | bigint): string {
-  const value = typeof cents === 'string' ? BigInt(cents) : cents;
-  const whole = value / 100n;
-  const frac = (value % 100n).toString().padStart(2, '0');
-  return `$${whole.toString()}.${frac}`;
-}
-
-export type DisplayCurrency = 'stroops' | 'xlm' | 'usd';
-
-export const DISPLAY_CURRENCIES: readonly DisplayCurrency[] = ['stroops', 'xlm', 'usd'];
-
-export const DISPLAY_CURRENCY_LABELS: Record<DisplayCurrency, string> = {
-  stroops: 'Stroops',
-  xlm: 'XLM',
-  usd: 'USD equivalent',
-};
-
-export function isDisplayCurrency(value: unknown): value is DisplayCurrency {
-  return typeof value === 'string' && (DISPLAY_CURRENCIES as readonly string[]).includes(value);
+export function formatXlm(stroops: bigint | string): string {
+  const value = typeof stroops === 'string' ? BigInt(stroops) : stroops;
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const whole = abs / STROOPS_PER_XLM;
+  const frac = abs % STROOPS_PER_XLM;
+  const fracStr = frac.toString().padStart(XLM_DECIMALS, '0').slice(0, XLM_DISPLAY_DECIMALS);
+  return `${negative ? '-' : ''}${groupInteger(whole)}.${fracStr} XLM`;
 }
 
 /**
- * Formats a stroop amount in the user's display currency. `usd` needs the
- * current XLM/USD price in cents; with no rate yet (still loading, or the
- * feed is down) it falls back to XLM rather than showing a made-up dollar
- * figure. USD is rounded down to the cent, an estimate not a quote.
+ * Parse an XLM amount string into stroops. Rejects grouping separators and
+ * more than 7 decimal places.
+ */
+export function xlmToStroops(input: string): bigint {
+  const trimmed = input.trim();
+  if (!/^\d*(\.\d*)?$/.test(trimmed) || trimmed === '' || trimmed === '.') {
+    throw new Error('Enter a valid amount');
+  }
+  const [wholePart = '0', fracPart = ''] = trimmed.split('.');
+  if (fracPart.length > XLM_DECIMALS) {
+    throw new Error('Amount can have at most 7 decimal places');
+  }
+  const whole = wholePart === '' ? 0n : BigInt(wholePart);
+  const frac = fracPart === '' ? 0n : BigInt(fracPart.padEnd(XLM_DECIMALS, '0'));
+  return whole * STROOPS_PER_XLM + frac;
+}
+
+/**
+ * Convert cents to a USD string with exact fractional digits (no grouping).
+ * Intended for input round-trips; use `formatUsd` for display.
+ */
+export function centsToUsd(cents: bigint | number): string {
+  const value = typeof cents === 'bigint' ? cents : BigInt(Math.trunc(cents));
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const whole = abs / 100n;
+  const frac = abs % 100n;
+  return `${negative ? '-' : ''}$${whole.toString()}.${frac.toString().padStart(2, '0')}`;
+}
+
+/**
+ * Format cents as a display-ready USD amount with thousands separators,
+ * e.g. `$1,234.50`.
+ */
+export function formatUsd(cents: number): string {
+  const negative = cents < 0;
+  const abs = Math.abs(Math.trunc(cents));
+  const whole = Math.floor(abs / 100);
+  const frac = abs % 100;
+  return `${negative ? '-' : ''}$${groupInteger(BigInt(whole))}.${frac.toString().padStart(2, '0')}`;
+}
+
+export type StroopsFormatMode = 'stroops' | 'xlm' | 'usd';
+
+/**
+ * Format a stroops amount for display in the requested mode.
  */
 export function formatStroops(
-  stroops: string | bigint,
-  currency: DisplayCurrency = 'xlm',
-  xlmUsdCents?: number | null,
+  stroops: bigint | string,
+  mode: StroopsFormatMode,
+  usdRate?: number | null,
 ): string {
   const value = typeof stroops === 'string' ? BigInt(stroops) : stroops;
-  if (currency === 'stroops') {
-    return `${value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')} stroops`;
+  if (mode === 'stroops') {
+    return `${groupInteger(value)} stroops`;
   }
-  if (currency === 'usd' && xlmUsdCents != null && Number.isFinite(xlmUsdCents) && xlmUsdCents > 0) {
-    const cents = (value * BigInt(Math.round(xlmUsdCents))) / STROOPS_PER_XLM;
-    return `≈ ${centsToUsd(cents)}`;
+  if (mode === 'xlm') {
+    return formatXlm(value);
   }
-  return `${stroopsToXlm(value)} XLM`;
+  if (usdRate == null) {
+    return formatXlm(value);
+  }
+  const xlm = Number(value) / Number(STROOPS_PER_XLM);
+  const cents = Math.round(xlm * usdRate * 100);
+  return `≈ ${formatUsd(cents)}`;
 }
 
-export function formatCountdown(expiryUnixSecs: number): string {
-  const diff = expiryUnixSecs * 1000 - Date.now();
-  if (diff <= 0) return 'expired';
-  const secs = Math.floor(diff / 1000);
-  if (secs < 60) return `${secs}s`;
-  const mins = Math.floor(diff / 60_000);
-  const hours = Math.floor(mins / 60);
+export function formatCountdown(expiresAtSecs: number): string {
+  const nowSecs = Math.floor(Date.now() / 1000);
+  const remaining = expiresAtSecs - nowSecs;
+  if (remaining <= 0) return 'expired';
+  if (remaining < 60) return `${remaining}s`;
+  const minutes = Math.floor(remaining / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ${minutes % 60}m`;
   const days = Math.floor(hours / 24);
-  if (days > 0) return `${days}d ${hours % 24}h`;
-  if (hours > 0) return `${hours}h ${mins % 60}m`;
-  return `${mins}m`;
+  return `${days}d ${hours % 24}h`;
 }
 
-/** `created_at`-style unix-ms timestamps (as stored by the admin-activity tables) into a locale-formatted date/time — admin dashboard only, no formatting need for this anywhere else yet. */
-export function formatDateTime(unixMs: number): string {
-  return new Date(unixMs).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+export function formatDateTime(ms: number): string {
+  return new Date(ms).toLocaleString();
 }
 
 export function shortAddress(address: string): string {
-  if (address.length <= 12) return address;
+  if (address.length <= 8) return address;
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
 const STATUS_LABELS: Record<string, string> = {
   watching: 'Open',
-  pending: 'Settling',
-  settling: 'Settling',
-  cancelling: 'Cancelling',
+  pending: 'Pending',
   settled: 'Settled',
-  cancelled: 'Cancelled',
-  // Perpetual-only status (`WatchedPerpetualStatus`) — `watching` is
-  // shared with classic markets above, so only this one needs adding.
-  terminated: 'Terminated',
 };
 
-/** Backend/on-chain status strings are internal names (e.g. "watching") — this is what a customer should read instead. */
 export function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status;
 }
 
-/** While a tracked market is still open or mid-settlement, worth polling frequently so a resolution is caught within seconds instead of on next page load — see `components/result-reveal.tsx`. Once genuinely terminal (settled/cancelled), nothing about it changes again, so polling stops. */
 export function isPollableStatus(status: string | undefined): boolean {
   return status === 'watching' || status === 'pending';
 }
-
-/** Short-interval polling isn't real push (no websocket/SSE exists) — frequent enough to feel near-instant around an expiry without hammering the backend indefinitely. */
-export const RESOLUTION_POLL_MS = 8_000;
