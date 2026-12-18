@@ -7,7 +7,7 @@ import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_LABELS, formatStroops } from '@/li
 const EXAMPLE_STROOPS = 123_456_789n;
 
 export default function SettingsPage() {
-  const { currency, setCurrency, xlmUsdCents } = useDisplayCurrency();
+  const { currency, setCurrency, xlmUsdCents, rateStatus } = useDisplayCurrency();
 
   return (
     <div>
@@ -39,6 +39,12 @@ export default function SettingsPage() {
             <p className="mt-4 text-xs text-[var(--muted)]">
               Preview: <span className="font-mono">{formatStroops(EXAMPLE_STROOPS, currency, xlmUsdCents)}</span>
             </p>
+            {currency === 'usd' && rateStatus === 'loading' && (
+              <p className="mt-1 text-xs text-[var(--muted)]">Loading USD rate…</p>
+            )}
+            {currency === 'usd' && rateStatus === 'unavailable' && (
+              <p className="mt-1 text-xs text-[var(--muted)]">USD rate unavailable, showing XLM.</p>
+            )}
           </fieldset>
         </CardBody>
       </Card>
