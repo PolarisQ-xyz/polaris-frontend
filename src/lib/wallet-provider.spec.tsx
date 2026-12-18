@@ -30,6 +30,7 @@ function Probe() {
 const mount = () => render(<WalletProvider><Probe /></WalletProvider>);
 
 beforeEach(() => {
+  window.localStorage.clear();
   vi.mocked(isFreighterAvailable).mockResolvedValue(true);
   vi.mocked(getConnectedAddress).mockResolvedValue(null as never);
   vi.mocked(api.getEmailSession).mockRejectedValue(new Error('no session'));
@@ -98,19 +99,35 @@ describe('WalletProvider actions', () => {
     expect(ctx.error).toBeNull();
   });
 
-  it('logout clears wallet, step and error and ends the email session', async () => {
+  it('freighter logout clears the wallet locally, sets the signed-out flag and does not restore on remount', async () => {
     vi.mocked(getConnectedAddress).mockResolvedValue('GFREIGHTER' as never);
-    vi.mocked(api.requestEmailCode).mockRejectedValue(new Error('rate limited'));
     await mount();
     await flush();
-    await act(async () => {
-      await ctx.requestEmailCode('a@b.co');
-    });
-    expect(ctx.error).toBe('rate limited');
+    expect(ctx.wallet).toEqual({ kind: 'freighter', address: 'GFREIGHTER' });
     await act(async () => ctx.logout());
-    expect(api.emailLogout).toHaveBeenCalled();
+    expect(api.emailLogout).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('polaris.signedOut')).toBe('1');
     expect(ctx.wallet).toBeNull();
-    expect(ctx.emailStep).toBe('idle');
+    cleanup();
+    await mount();
+    await flush();
+    expect(ctx.wallet).toBeNull();
+  });
+
+  it('email logout calls the backend, and a rejection keeps the user signed in with a retryable error', async () => {
+    vi.mocked(api.getEmailSession).mockResolvedValue({ address: 'GEMAIL' } as never);
+    vi.mocked(api.emailLogout).mockRejectedValueOnce(new Error('network down'));
+    await mount();
+    await flush();
+    expect(ctx.wallet).toEqual({ kind: 'email', address: 'GEMAIL' });
+    await act(async () => ctx.logout());
+    expect(api.emailLogout).toHaveBeenCalledTimes(1);
+    expect(ctx.wallet).toEqual({ kind: 'email', address: 'GEMAIL' });
+    expect(ctx.error).toBe("Couldn't sign out — try again");
+    expect(window.localStorage.getItem('polaris.signedOut')).toBeNull();
+    await act(async () => ctx.logout());
+    expect(api.emailLogout).toHaveBeenCalledTimes(2);
+    expect(ctx.wallet).toBeNull();
     expect(ctx.error).toBeNull();
   });
 });
