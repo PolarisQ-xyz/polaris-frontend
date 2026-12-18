@@ -101,9 +101,10 @@ export function formatDateTime(unixMs: number): string {
   });
 }
 
-export function shortAddress(address: string): string {
-  if (address.length <= 12) return address;
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+export function shortAddress(address: string, chars = 6): string {
+  const head = Math.max(1, Math.floor(chars));
+  if (address.length <= head + 6) return address;
+  return `${address.slice(0, head)}…${address.slice(-4)}`;
 }
 
 const STATUS_LABELS: Record<string, string> = {
