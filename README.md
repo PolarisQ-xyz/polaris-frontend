@@ -168,6 +168,19 @@ Two environment variables matter in production:
 | `NEXT_PUBLIC_ORACLE_URL`     | The `polaris-oracle` API this app talks to                                                                                              |
 | `NEXT_PUBLIC_WEBAUTHN_RP_ID` | Must exactly match the deployed domain — WebAuthn's relying-party id is tied to it, and a mismatch silently breaks every passkey prompt |
 
+### Content Security Policy reporting
+
+Set `CSP_REPORT_URI` to an HTTPS collector you control before building the app.
+Leave it blank to omit reporting directives and the reporting endpoint header.
+Both the app and embedded widget send reports to the same collector. Configure
+it to accept legacy CSP reports and Reporting API batches. Avoid including
+credentials in the URL and limit access to reports, which may contain page URLs.
+
+Start with `CSP_REPORT_ONLY=1` (the default). On a preview deployment, check
+the response headers for both routes and inspect the collector while exercising
+wallet connection, trading and third-party embeds. Resolve unexpected violations
+before setting `CSP_REPORT_ONLY=0` and rebuilding to enforce the policy.
+
 ## Design notes
 
 ### Embedding a market
