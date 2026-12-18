@@ -8,6 +8,7 @@ import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AuthControls } from '@/components/auth-controls';
+import { RedeemableBanner } from '@/components/redeemable-banner';
 import { centsToUsd, stroopsToXlm } from '@/lib/format';
 import { didWin, markToMarket, redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { qk } from '@/lib/query-keys';
@@ -81,12 +82,7 @@ function PositionRow({ contractId }: { contractId: string }) {
   return (
     <Link href={`/market/${contractId}`}>
       <Card className="transition-shadow hover:shadow-md">
-        {isRedeemable && (
-          <div className="flex items-center gap-1.5 rounded-t-[inherit] border-b border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-medium text-[var(--accent-ink)]">
-            <span>Redeemable position — click to claim</span>
-            <span aria-hidden="true">→</span>
-          </div>
-        )}
+        {isRedeemable && <RedeemableBanner />}
         <CardBody className="flex items-center justify-between">
           <div>
             <div className="text-sm font-semibold">Will XLM be ≥ {centsToUsd(market.strikePriceCents)}?</div>
@@ -154,15 +150,17 @@ function PerpetualPositionRow({ contractId }: { contractId: string }) {
   // `redeemableValue` only knows the classic-market status union, so
   // `'Cancelled'` is the equivalent case here, not a re-derivation of the
   // same math.
+  const redeemable = isOpen ? 0n : redeemableValue('Cancelled', pos);
   const value = isOpen
     ? price
       ? markToMarket(pos, price.yesBps, price.noBps)
       : null
-    : redeemableValue('Cancelled', pos);
+    : redeemable;
 
   return (
     <Link href={`/perpetual/${contractId}`}>
       <Card className="transition-shadow hover:shadow-md">
+        {redeemable > 0n && <RedeemableBanner />}
         <CardBody className="flex items-center justify-between">
           <div>
             <div className="text-sm font-semibold">XLM/USD perpetual</div>
