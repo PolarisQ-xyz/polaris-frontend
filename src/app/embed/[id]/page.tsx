@@ -6,6 +6,7 @@ import { api, messageFromApiError } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { callAsWallet } from '@/lib/freighter-wallet';
 import { Card, CardBody } from '@/components/ui/card';
+import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/ui/button';
 import { OddsBar } from '@/components/odds-bar';
 import { AuthControls } from '@/components/auth-controls';
@@ -254,7 +255,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
                 </Button>
               </div>
 
-              <input
+              <AmountInput
                 type="text"
                 inputMode="decimal"
                 value={amount}
