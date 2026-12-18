@@ -187,7 +187,9 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
         collateral_amount: stroops.toString(),
         min_shares_out: minSharesOut.toString(),
       });
+      if (!txHash) throw new Error('Trade confirmation did not include a transaction hash.');
       setTxResult(txHash);
+      postToHost('polaris:trade', { side: side.toLowerCase(), txHash });
       await invalidateAfterTrade(queryClient, { kind: 'market', id, address: activeWallet.address });
     } catch (err) {
       setTxError(messageFromApiError(err));
@@ -205,28 +207,22 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
               href={openInPolarisHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--fg)]"
+              className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
             >
               <LogoMark className="h-4 w-4" />
               Polaris
             </a>
-            <AuthControls />
+            {wallet && <AuthControls compact />}
           </div>
 
           <div className="space-y-1">
-            <h1 className="text-base font-semibold leading-snug">{market.question}</h1>
+            <h1 className="text-base font-semibold leading-snug">XLM ≥ {centsToUsd(market.strikePriceCents)}?</h1>
             <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
               <span>{statusLabel(market.status)}</span>
-              {price && <span>· {centsToUsd(price.yesCents)} Yes</span>}
             </div>
           </div>
 
-          {state && (
-            <OddsBar
-              poolYes={BigInt(state.poolYes)}
-              poolNo={BigInt(state.poolNo)}
-            />
-          )}
+          {price && <OddsBar yesBps={price.yesBps} noBps={price.noBps} />}
 
           {market.status === 'resolved' && state && (
             <ResultReveal
@@ -259,7 +255,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+                className="w-full rounded-md border border-[var(--line)] bg-transparent px-3 py-2 text-sm"
                 placeholder="Amount (XLM)"
               />
 
@@ -275,7 +271,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
                 </Button>
               ) : showEmailFallback ? (
                 <div className="space-y-2">
-                  <AuthControls />
+                  <AuthControls compact initialEmail />
                   {emailSessionBlocked && (
                     <p className="text-xs text-[var(--muted)]">
                       Your browser blocked the session cookie inside this embed.{' '}
@@ -298,9 +294,14 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
               )}
 
               {walletError && !wallet && (
-                <p className="text-xs text-[var(--danger)]">{walletError}</p>
+                <>
+                  <p className="text-xs text-[var(--no)]">{walletError}</p>
+                  {!showEmailFallback && (
+                    <Button type="button" onClick={() => setPreferEmail(true)}>Try email instead</Button>
+                  )}
+                </>
               )}
-              {txError && <p className="text-xs text-[var(--danger)]">{txError}</p>}
+              {txError && <p className="text-xs text-[var(--no)]">{txError}</p>}
               {txResult && (
                 <p className="text-xs text-[var(--muted)]">
                   Trade submitted: {shortAddress(txResult)}
