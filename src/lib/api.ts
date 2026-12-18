@@ -188,6 +188,24 @@ export interface OnChainMarket {
   initialLiquidity: string;
 }
 
+export type WatchedPerpetualStatus = 'watching' | 'terminated';
+
+export interface WatchedPerpetual {
+  contractId: string;
+  status: WatchedPerpetualStatus;
+  lastError?: string;
+}
+
+/** `lastPriceAt === '0'` means no checkpoint has ever been recorded on-chain. */
+export interface OnChainPerpetual {
+  status: 'Open' | 'Terminated';
+  poolYes: string;
+  poolNo: string;
+  totalSupply: string;
+  lastPriceCents: string;
+  lastPriceAt: string;
+}
+
 /**
  * Shared query options for live market data (price, pool state, fees, positions).
  *
