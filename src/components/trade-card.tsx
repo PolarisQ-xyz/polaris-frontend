@@ -9,7 +9,8 @@ import { Card, CardBody } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ResultReveal } from '@/components/result-reveal';
-import { stroopsToXlm, xlmToStroops, shortAddress, isPollableStatus, RESOLUTION_POLL_MS } from '@/lib/format';
+import { stroopsToXlm, xlmToStroops, shortAddress, isPollableStatus, isTradable, RESOLUTION_POLL_MS } from '@/lib/format';
+import { useCountdown } from '@/lib/use-countdown';
 import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { useNextRound } from '@/lib/use-next-round';
@@ -108,6 +109,8 @@ export function TradeCard({
     // result-reveal.tsx for the moment this feeds.
     refetchInterval: (query) => (isPollableStatus(query.state.data?.status) ? RESOLUTION_POLL_MS : false),
   });
+  // Re-renders at expiry so `isTradable` flips to closed without waiting for a refetch.
+  useCountdown(market?.status === 'watching' ? market.expiry : undefined);
   const { data: state } = useQuery({
     queryKey: qk.market.state(marketId),
     queryFn: () => api.getMarketState(marketId),
@@ -258,7 +261,7 @@ export function TradeCard({
     );
   }
 
-  const isOpen = market.status === 'watching';
+  const isOpen = isTradable(market);
 
   async function handleTrade() {
     if (!state || !fee) return;
@@ -340,7 +343,9 @@ export function TradeCard({
                 }
               />
             ) : (
-              <p className="text-sm text-[var(--muted)]">Trading is closed.</p>
+              <p className="text-sm text-[var(--muted)]">
+                {market.status === 'watching' ? 'Trading closed, awaiting settlement.' : 'Trading is closed.'}
+              </p>
             )}
             {canRedeem && (
               <Button className="w-full" onClick={handleRedeem} disabled={busy}>

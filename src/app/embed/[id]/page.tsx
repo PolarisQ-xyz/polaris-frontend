@@ -17,8 +17,10 @@ import {
   xlmToStroops,
   shortAddress,
   isPollableStatus,
+  isTradable,
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
+import { useCountdown } from '@/lib/use-countdown';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import type { MarketStatus } from '@/lib/portfolio';
 import { useNextRound } from '@/lib/use-next-round';
@@ -93,6 +95,8 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
     queryFn: () => api.getMarket(id),
     refetchInterval: (query) => (isPollableStatus(query.state.data?.status) ? RESOLUTION_POLL_MS : false),
   });
+  // Re-renders at expiry so `isTradable` flips to closed without waiting for a refetch.
+  useCountdown(market?.status === 'watching' ? market.expiry : undefined);
   const { data: price } = useQuery({
     queryKey: qk.market.price(id),
     queryFn: () => api.getPrice(id),
@@ -162,7 +166,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
     return <div className="p-4 text-sm text-[var(--muted)]">Loading…</div>;
   }
 
-  const isOpen = market.status === 'watching';
+  const isOpen = isTradable(market);
   const pos = position ? { yes: BigInt(position.yes), no: BigInt(position.no) } : null;
   const onChainStatus = (state?.status ?? null) as MarketStatus | null;
 
