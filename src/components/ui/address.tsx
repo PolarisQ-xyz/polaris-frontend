@@ -20,6 +20,7 @@ export function Address({
   chars?: number;
 }) {
   const [copied, setCopied] = useState(false);
+  const explorerPath = value.startsWith('G') ? 'account' : 'contract';
 
   async function copy() {
     try {
@@ -46,7 +47,7 @@ export function Address({
         {copied ? '✓' : '⧉'}
       </button>
       <a
-        href={`${EXPLORER_BASE}/contract/${value}`}
+        href={`${EXPLORER_BASE}/${explorerPath}/${value}`}
         target="_blank"
         rel="noopener noreferrer"
         title="Open in explorer"

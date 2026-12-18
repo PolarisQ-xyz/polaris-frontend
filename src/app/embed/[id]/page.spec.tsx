@@ -85,7 +85,7 @@ describe('EmbedMarketPage', () => {
 
   it('closed market with a position: compact reveal with an /embed/ next-round href', async () => {
     m.queries = {
-      market: { contractId: ID, status: 'resolved', strikePriceCents: '15' },
+      market: { contractId: ID, status: 'settled', strikePriceCents: '15' },
       state: { status: 'ResolvedYes', poolYes: '0', poolNo: '0' },
       position: { yes: (3n * XLM).toString(), no: '0' },
     };
