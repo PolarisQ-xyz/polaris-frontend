@@ -9,7 +9,7 @@ import { Card, CardBody } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { stroopsToXlm, xlmToStroops, shortAddress } from '@/lib/format';
 import { redeemableValue } from '@/lib/portfolio';
-import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { estimateBuyOut, exceedsPoolDepth, maxPoolDepthCollateral, withSlippageTolerance } from '@/lib/amm';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
 
 /** Same floor as `TradeCard` — see its doc comment. */
@@ -114,6 +114,24 @@ export function PerpetualTradeCard({
     }
   }, [amount, balance, wallet?.kind]);
 
+  // Pool-depth preflight: the contract reverts any buy whose bonus shares
+  // reach half the output reserve, so disable Buy and show the largest
+  // accepted amount for this pool instead of letting the user sign a revert.
+  const poolDepthMaxStroops = useMemo(() => {
+    if (!state || !fee) return null;
+    try {
+      const stroops = xlmToStroops(amount);
+      if (stroops <= 0n) return null;
+      const poolYes = BigInt(state.poolYes);
+      const poolNo = BigInt(state.poolNo);
+      if (!exceedsPoolDepth(side, stroops, poolYes, poolNo, fee.feeBps)) return null;
+      return maxPoolDepthCollateral(side, poolYes, poolNo, fee.feeBps);
+    } catch {
+      return null;
+    }
+  }, [amount, side, state, fee]);
+  const exceedsDepth = poolDepthMaxStroops !== null;
+
   if (!perpetual) {
     return (
       <Card className={className}>
@@ -137,7 +155,7 @@ export function PerpetualTradeCard({
 
   async function handleTrade() {
     if (!state || !fee) return;
-    if (insufficientBalance) return;
+    if (insufficientBalance || exceedsDepth) return;
     setTxError(null);
     setTxResult(null);
 
@@ -260,10 +278,16 @@ export function PerpetualTradeCard({
               </p>
             )}
 
+            {exceedsDepth && poolDepthMaxStroops !== null && (
+              <p className="text-xs text-[var(--no)]">
+                Max for this pool is ~{stroopsToXlm(poolDepthMaxStroops.toString())} XLM
+              </p>
+            )}
+
             <Button
               className="w-full"
               onClick={handleTrade}
-              disabled={busy || connecting || insufficientBalance}
+              disabled={busy || connecting || insufficientBalance || exceedsDepth}
             >
               {busy ? 'Confirming…' : connecting ? 'Connecting…' : 'Buy'}
             </Button>
