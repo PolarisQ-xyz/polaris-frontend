@@ -3,7 +3,12 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, mutationErrorMessage } from '@/lib/api';
-import { validateFeeFields, type FeeField, type FeeFieldErrors } from '@/lib/create-market-validation';
+import {
+  validateFeeFields,
+  validateInitialLiquidity,
+  type FeeField,
+  type FeeFieldErrors,
+} from '@/lib/create-market-validation';
 import { useAdminKey } from '@/lib/use-admin-key';
 import { xlmToStroops } from '@/lib/format';
 import { Card, CardBody } from '@/components/ui/card';
@@ -29,8 +34,12 @@ export default function CreateMarketPage() {
     setError(null);
     // #99/#100: never send NaN/null/0-by-accident or an inverted fee curve.
     const validation = validateFeeFields({ graceMins, baseFeeBps, minFeeBps });
-    if (!validation.ok) {
-      setFieldErrors(validation.errors);
+    const liquidityError = validateInitialLiquidity(liquidityXlm);
+    if (!validation.ok || liquidityError) {
+      setFieldErrors({
+        ...(validation.ok ? {} : validation.errors),
+        ...(liquidityError ? { liquidityXlm: liquidityError } : {}),
+      });
       return;
     }
     setFieldErrors({});
@@ -144,10 +153,14 @@ export default function CreateMarketPage() {
                 value={liquidityXlm}
                 onChange={(e) => setLiquidityXlm(e.target.value)}
                 className="mt-1"
+                inputMode="decimal"
+                aria-invalid={fieldErrors.liquidityXlm ? true : undefined}
+                aria-describedby={fieldErrors.liquidityXlm ? 'liquidityXlm-error' : undefined}
               />
               <span className="mt-1 block text-xs text-[var(--faint)]">
                 Seeds the AMM pool 50/50 — pulled from the oracle keypair.
               </span>
+              {fieldError('liquidityXlm')}
             </label>
             <Button type="submit" className="w-full" disabled={busy}>
               {busy ? 'Deploying…' : 'Deploy market'}
