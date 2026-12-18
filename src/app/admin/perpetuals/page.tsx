@@ -33,7 +33,8 @@ export default function AdminPerpetualsPage() {
     setBusyId(contractId);
     setActionError(null);
     try {
-      await api.triggerTerminate(adminKey, contractId);
+      const result = await api.triggerCheckpoint(adminKey, contractId);
+      setLastCheckpoint((prev) => ({ ...prev, [contractId]: centsToUsd(result.lastPriceCents) }));
       await queryClient.invalidateQueries({ queryKey: qk.perpetuals.list() });
     } catch (err) {
       setActionError(mutationErrorMessage(err));
@@ -47,8 +48,7 @@ export default function AdminPerpetualsPage() {
     setBusyId(contractId);
     setActionError(null);
     try {
-      const result = await api.triggerCheckpoint(adminKey, contractId);
-      setLastCheckpoint((prev) => ({ ...prev, [contractId]: centsToUsd(result.lastPriceCents) }));
+      await api.triggerTerminate(adminKey, contractId);
       await queryClient.invalidateQueries({ queryKey: qk.perpetual.state(contractId) });
     } catch (err) {
       setActionError(mutationErrorMessage(err));
