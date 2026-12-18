@@ -194,16 +194,16 @@ export async function callAsWallet(
   contractKind?: 'market' | 'perpetual',
 ): Promise<{ txHash: string }> {
   if (wallet.kind === 'email') {
-    return api.post<{ txHash: string }>('/auth/email/trade', {
+    return api.emailTrade({
       contractId,
-      functionName,
+      function: functionName,
       args,
       contractKind,
     });
   }
 
-  const { contract, rpc, TransactionBuilder, Networks } = await import('@stellar/stellar-sdk');
-  const rpcUrl = config.sorobanRpcUrl;
+  const { contract } = await import('@stellar/stellar-sdk');
+  const rpcUrl = config.stellarRpcUrl;
   const networkPassphrase = config.stellarNetworkPassphrase;
   const spec = await getContractSpec(contractId, rpcUrl, networkPassphrase);
   const client = new contract.Client(spec, {
@@ -245,5 +245,8 @@ export async function callAsWallet(
 
   const assembled = await tradeContract[functionName](wireArgs);
   const sent = await assembled.signAndSend();
-  return { txHash: sent.sendTransactionResponse?.hash ?? '' };
+  if (sent.getTransactionResponse?.status !== 'SUCCESS') {
+    throw new Error('The transaction was not confirmed on-chain.');
+  }
+  return { txHash: sent.getTransactionResponse.txHash };
 }
