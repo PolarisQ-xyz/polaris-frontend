@@ -56,8 +56,8 @@ export default function HomePage() {
   });
 
   const { data: ticker } = useQuery({
-    queryKey: ['ticker', featured?.contractId],
-    queryFn: () => api.getTickerPrice(featured!.contractId),
+    queryKey: ['ticker', 'xlm-usd'],
+    queryFn: api.getXlmUsdPrice,
     enabled: !!featured,
     refetchInterval: 15_000,
   });
@@ -86,7 +86,7 @@ export default function HomePage() {
 
   const strikeUsd = featured.strikePriceCents / 100;
   const distancePct =
-    ticker && strikeUsd > 0 ? ((ticker.price - strikeUsd) / strikeUsd) * 100 : null;
+    ticker && strikeUsd > 0 ? ((ticker.priceCents / 100 - strikeUsd) / strikeUsd) * 100 : null;
 
   return (
     <div>
@@ -115,7 +115,7 @@ export default function HomePage() {
           <p className="mb-4 text-sm text-[var(--muted)]">
             {ticker ? (
               <>
-                XLM now: ${ticker.price.toFixed(4)}
+                XLM now: ${(ticker.priceCents / 100).toFixed(4)}
                 {distancePct !== null && (
                   <span className={distancePct >= 0 ? 'text-[var(--yes)]' : 'text-[var(--no)]'}>
                     {' '}

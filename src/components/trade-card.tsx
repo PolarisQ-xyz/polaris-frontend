@@ -13,6 +13,7 @@ import { stroopsToXlm, xlmToStroops, shortAddress, isPollableStatus, RESOLUTION_
 import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { useNextRound } from '@/lib/use-next-round';
+import { isValidRolloverPredecessor } from '@/lib/rollover';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
 
 /** 2% — how much worse a fill is allowed to be than the quote at click-time before the trade reverts instead of silently eating the difference. */
@@ -66,6 +67,10 @@ export function TradeCard({
    * failure shape `txError` already surfaces for any other failed buy. The
    * error message explicitly states the redeemed amount so the user doesn't
    * think nothing happened and try to redeem again.
+   *
+   * Untrusted (it comes from a URL): TradeCard validates it with
+   * `isValidRolloverPredecessor` and ignores it unless it's a real
+   * predecessor of this market (#248).
    */
   rolloverFromMarketId?: string;
 }) {
@@ -134,30 +139,27 @@ export function TradeCard({
   });
   const nextRound = useNextRound(market);
 
-  const { data: rolloverState } = useQuery({
-    queryKey: qk.market.state(rolloverFromMarketId),
-    queryFn: () => api.getMarketState(rolloverFromMarketId!),
+  // #248: validate the untrusted rollover id here, once, and use only the
+  // validated id for state, position, prefill and redeem below.
+  const { data: rolloverMarket } = useQuery({
+    queryKey: qk.market.detail(rolloverFromMarketId),
+    queryFn: () => api.getMarket(rolloverFromMarketId!),
     enabled: !!rolloverFromMarketId,
     retry: false,
   });
-  const rolloverValid =
-    !!rolloverMarket &&
-    !!market &&
-    rolloverMarket.id !== market.id &&
-    rolloverMarket.feedId === market.feedId &&
-    rolloverMarket.status !== 'watching' &&
-    rolloverMarket.createdAt < market.createdAt;
-  const validatedRolloverId = rolloverValid ? rolloverFromMarketId : undefined;
+  const validatedRolloverId =
+    rolloverFromMarketId && isValidRolloverPredecessor(rolloverMarket, market) ? rolloverFromMarketId : undefined;
 
   const { data: rolloverState } = useQuery({
-    queryKey: ['state', validatedRolloverId],
+    queryKey: qk.market.state(validatedRolloverId),
     queryFn: () => api.getMarketState(validatedRolloverId!),
     enabled: !!validatedRolloverId,
+    retry: false,
   });
   const { data: rolloverPosition } = useQuery({
-    queryKey: qk.market.position(rolloverFromMarketId, wallet?.address),
-    queryFn: () => api.getPosition(rolloverFromMarketId!, wallet!.address),
-    enabled: !!rolloverFromMarketId && !!wallet,
+    queryKey: qk.market.position(validatedRolloverId, wallet?.address),
+    queryFn: () => api.getPosition(validatedRolloverId!, wallet!.address),
+    enabled: !!validatedRolloverId && !!wallet,
   });
   const rolloverStatus = (rolloverState?.status ?? null) as MarketStatus | null;
   const rolloverAmount =
@@ -281,10 +283,10 @@ export function TradeCard({
 
     setBusy(true);
     try {
-      if (rolloverFromMarketId && rolloverAmount > 0n) {
-        await callAsWallet(activeWallet, rolloverFromMarketId, 'redeem', {});
+      if (validatedRolloverId && rolloverAmount > 0n) {
+        await callAsWallet(activeWallet, validatedRolloverId, 'redeem', {});
         await queryClient.invalidateQueries({
-          queryKey: ['position', rolloverFromMarketId, activeWallet.address],
+          queryKey: qk.market.position(validatedRolloverId, activeWallet.address),
         });
       }
 
