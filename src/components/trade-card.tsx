@@ -13,22 +13,12 @@ import { stroopsToXlm, xlmToStroops, shortAddress, isPollableStatus, RESOLUTION_
 import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { useNextRound } from '@/lib/use-next-round';
+import { isValidRolloverPredecessor } from '@/lib/rollover';
+import { feeReserveFor } from '@/lib/wallet-reserve';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
 
 /** 2% — how much worse a fill is allowed to be than the quote at click-time before the trade reverts instead of silently eating the difference. */
 const SLIPPAGE_TOLERANCE_BPS = 200;
-
-/**
- * Emit a lifecycle event to the host page when this widget is embedded in an
- * iframe. Payloads are intentionally minimal — no wallet address, balance, or
- * position size — so a host site can measure conversions and react to
- * resolution without learning anything about the user. See the embed guide
- * for the documented schema.
- */
-function emitEmbedEvent(type: string, detail?: Record<string, unknown>) {
-  if (typeof window === 'undefined' || window.parent === window) return;
-  window.parent.postMessage({ type, ...detail }, '*');
-}
 
 /**
  * The buy/redeem card — the one piece of trade UI in this app, used by both
@@ -66,6 +56,10 @@ export function TradeCard({
    * failure shape `txError` already surfaces for any other failed buy. The
    * error message explicitly states the redeemed amount so the user doesn't
    * think nothing happened and try to redeem again.
+   *
+   * Untrusted (it comes from a URL): TradeCard validates it with
+   * `isValidRolloverPredecessor` and ignores it unless it's a real
+   * predecessor of this market (#248).
    */
   rolloverFromMarketId?: string;
 }) {
@@ -78,27 +72,6 @@ export function TradeCard({
   const [txResult, setTxResult] = useState<string | null>(null);
   const [txError, setTxError] = useState<string | null>(null);
   const [txCancelled, setTxCancelled] = useState(false);
-
-  // Measures the card's rendered height and publishes it as a CSS variable
-  // (`--trade-card-height`) on the document root. The detail pages use it to
-  // pad their scroll container so the fixed mobile bottom sheet never covers
-  // the last of the market details — a fixed `pb-56` breaks as soon as the
-  // card grows (error, rollover note, result reveal, email form).
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const el = cardRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const root = document.documentElement;
-    const observer = new ResizeObserver((entries) => {
-      const height = entries[0]?.contentRect.height ?? el.offsetHeight;
-      root.style.setProperty('--trade-card-height', `${Math.ceil(height)}px`);
-    });
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--trade-card-height');
-    };
-  }, []);
 
   const { data: market } = useQuery({
     queryKey: qk.market.detail(marketId),
@@ -128,36 +101,33 @@ export function TradeCard({
   // costs nothing extra when the header already fetched it. Used to preflight
   // the buy amount so an over-balance trade never opens a signing prompt.
   const { data: walletBalance } = useQuery({
-    queryKey: ['walletBalance', wallet?.address],
+    queryKey: qk.wallet.balance(wallet?.address),
     queryFn: () => api.getBalance(wallet!.address),
     enabled: !!wallet,
   });
   const nextRound = useNextRound(market);
 
-  const { data: rolloverState } = useQuery({
-    queryKey: qk.market.state(rolloverFromMarketId),
-    queryFn: () => api.getMarketState(rolloverFromMarketId!),
+  // #248: validate the untrusted rollover id here, once, and use only the
+  // validated id for state, position, prefill and redeem below.
+  const { data: rolloverMarket } = useQuery({
+    queryKey: qk.market.detail(rolloverFromMarketId),
+    queryFn: () => api.getMarket(rolloverFromMarketId!),
     enabled: !!rolloverFromMarketId,
     retry: false,
   });
-  const rolloverValid =
-    !!rolloverMarket &&
-    !!market &&
-    rolloverMarket.id !== market.id &&
-    rolloverMarket.feedId === market.feedId &&
-    rolloverMarket.status !== 'watching' &&
-    rolloverMarket.createdAt < market.createdAt;
-  const validatedRolloverId = rolloverValid ? rolloverFromMarketId : undefined;
+  const validatedRolloverId =
+    rolloverFromMarketId && isValidRolloverPredecessor(rolloverMarket, market) ? rolloverFromMarketId : undefined;
 
   const { data: rolloverState } = useQuery({
-    queryKey: ['state', validatedRolloverId],
+    queryKey: qk.market.state(validatedRolloverId),
     queryFn: () => api.getMarketState(validatedRolloverId!),
     enabled: !!validatedRolloverId,
+    retry: false,
   });
   const { data: rolloverPosition } = useQuery({
-    queryKey: qk.market.position(rolloverFromMarketId, wallet?.address),
-    queryFn: () => api.getPosition(rolloverFromMarketId!, wallet!.address),
-    enabled: !!rolloverFromMarketId && !!wallet,
+    queryKey: qk.market.position(validatedRolloverId, wallet?.address),
+    queryFn: () => api.getPosition(validatedRolloverId!, wallet!.address),
+    enabled: !!validatedRolloverId && !!wallet,
   });
   const rolloverStatus = (rolloverState?.status ?? null) as MarketStatus | null;
   const rolloverAmount =
@@ -177,34 +147,6 @@ export function TradeCard({
       setAmount(stroopsToXlm(rolloverAmount));
     }
   }, [rolloverAmount]);
-
-  // Embed lifecycle: tell the host page the widget is ready once it mounts.
-  useEffect(() => {
-    emitEmbedEvent('polaris:ready');
-  }, []);
-
-  // Embed lifecycle: tell the host page a wallet connected. Fires on the
-  // transition into a connected wallet (including the connect-on-commit path
-  // in `handleTrade`), not on every render.
-  const wasConnected = useRef(false);
-  useEffect(() => {
-    if (wallet && !wasConnected.current) {
-      wasConnected.current = true;
-      emitEmbedEvent('polaris:connected');
-    } else if (!wallet) {
-      wasConnected.current = false;
-    }
-  }, [wallet]);
-
-  // Embed lifecycle: tell the host page when the embedded market resolves.
-  const lastStatus = useRef<MarketStatus | null>(null);
-  useEffect(() => {
-    const status = (market?.status ?? null) as MarketStatus | null;
-    if (status && status !== 'Open' && status !== 'watching' && lastStatus.current !== status) {
-      emitEmbedEvent('polaris:resolved', { status });
-    }
-    lastStatus.current = status;
-  }, [market?.status]);
 
   const payoutPreview = useMemo(() => {
     if (!state || !fee) return null;
@@ -228,7 +170,7 @@ export function TradeCard({
   // (minus a small reserve for Freighter's own network fee), disable Buy and
   // show the available balance instead of letting the user sign a tx that
   // will only fail at the contract/RPC layer.
-  const balanceStroops = walletBalance != null ? BigInt(walletBalance) : null;
+  const balanceStroops = walletBalance != null ? BigInt(walletBalance.balanceStroops) : null;
   const amountStroops = useMemo(() => {
     try {
       return xlmToStroops(amount);
@@ -237,11 +179,13 @@ export function TradeCard({
     }
   }, [amount]);
   const insufficientBalance =
-    balanceStroops != null && amountStroops > 0n && amountStroops > balanceStroops;
+    balanceStroops != null &&
+    amountStroops > 0n &&
+    amountStroops + feeReserveFor(wallet?.kind) > balanceStroops;
 
   if (!market) {
     return (
-      <Card ref={cardRef} className={className}>
+      <Card className={className}>
         <CardBody className={bodyClassName}>
           <p className="text-sm text-[var(--muted)]">Loading…</p>
         </CardBody>
@@ -281,10 +225,10 @@ export function TradeCard({
 
     setBusy(true);
     try {
-      if (rolloverFromMarketId && rolloverAmount > 0n) {
-        await callAsWallet(activeWallet, rolloverFromMarketId, 'redeem', {});
+      if (validatedRolloverId && rolloverAmount > 0n) {
+        await callAsWallet(activeWallet, validatedRolloverId, 'redeem', {});
         await queryClient.invalidateQueries({
-          queryKey: ['position', rolloverFromMarketId, activeWallet.address],
+          queryKey: qk.market.position(validatedRolloverId, activeWallet.address),
         });
       }
 
@@ -388,7 +332,7 @@ export function TradeCard({
               className="w-full"
               variant={side === 'Yes' ? 'yes' : 'no'}
               onClick={handleTrade}
-              disabled={busy || connecting || !state || !fee || !payoutPreview}
+              disabled={busy || connecting || !state || !fee || !payoutPreview || insufficientBalance}
             >
               {connecting
                 ? 'Confirm in Freighter…'
@@ -400,6 +344,11 @@ export function TradeCard({
                     : 'Confirm in Freighter…'
                   : `Buy ${side}`}
             </Button>
+            {insufficientBalance && balanceStroops != null && (
+              <p className="text-center text-xs text-[var(--no)]">
+                Insufficient balance (you have {stroopsToXlm(balanceStroops.toString())} XLM)
+              </p>
+            )}
             {!wallet && !connecting && (
               <p className="text-center text-[11px] text-[var(--faint)]">
                 Connects Freighter &mdash; sign with your own wallet, no custodial account

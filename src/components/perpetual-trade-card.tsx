@@ -11,6 +11,7 @@ import { stroopsToXlm, xlmToStroops, shortAddress } from '@/lib/format';
 import { redeemableValue } from '@/lib/portfolio';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
+import { feeReserveFor } from '@/lib/wallet-reserve';
 
 /** Same floor as `TradeCard` — see its doc comment. */
 const SLIPPAGE_TOLERANCE_BPS = 200;
@@ -75,7 +76,7 @@ export function PerpetualTradeCard({
   // Shared balance query — same key as `auth-controls.tsx`, so this reads
   // the already-fetched value instead of issuing a second request.
   const { data: balance } = useQuery({
-    queryKey: ['walletBalance', wallet?.address],
+    queryKey: qk.wallet.balance(wallet?.address),
     queryFn: () => api.getBalance(wallet!.address),
     enabled: !!wallet,
   });
@@ -107,8 +108,8 @@ export function PerpetualTradeCard({
     try {
       const stroops = xlmToStroops(amount);
       if (stroops <= 0n) return false;
-      const reserve = wallet?.kind === 'freighter' ? xlmToStroops('0.5') : 0n;
-      return stroops + reserve > BigInt(balance);
+      const reserve = feeReserveFor(wallet?.kind);
+      return stroops + reserve > BigInt(balance.balanceStroops);
     } catch {
       return false;
     }
@@ -256,7 +257,7 @@ export function PerpetualTradeCard({
 
             {insufficientBalance && balance && (
               <p className="text-xs text-[var(--danger)]">
-                Insufficient balance (you have {stroopsToXlm(balance)} XLM)
+                Insufficient balance (you have {stroopsToXlm(balance.balanceStroops)} XLM)
               </p>
             )}
 
