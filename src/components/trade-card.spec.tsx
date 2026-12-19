@@ -9,7 +9,7 @@ vi.mock('@/lib/freighter-wallet', () => ({ callAsWallet: vi.fn() }));
 vi.mock('@/lib/use-next-round', () => ({ useNextRound: () => undefined }));
 vi.mock('@/components/result-reveal', () => ({ ResultReveal: () => null }));
 vi.mock('@/lib/api', () => ({
-  api: { getMarket: vi.fn(), getMarketState: vi.fn(), getFee: vi.fn(), getPosition: vi.fn() },
+  api: { getMarket: vi.fn(), getMarketState: vi.fn(), getFee: vi.fn(), getPosition: vi.fn(), getBalance: vi.fn() },
   messageFromApiError: (err: unknown) => (err as Error).message,
 }));
 
@@ -60,6 +60,29 @@ afterEach(() => {
 });
 
 describe('TradeCard buy', () => {
+  it('renders with a connected wallet and a { balanceStroops } balance that covers the amount (#250)', async () => {
+    setWallet(WALLET);
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '100000000' } as never); // 10 XLM
+    const { container } = await mount();
+    await flush();
+    const buy = byText(container, 'Buy Yes') as HTMLButtonElement;
+    expect(buy).not.toBeNull();
+    expect(buy.disabled).toBe(false);
+    expect(container.textContent).not.toContain('Insufficient balance');
+  });
+
+  it('blocks Buy when the amount is above the stroop balance (#250)', async () => {
+    setWallet(WALLET);
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '50000000' } as never); // 5 XLM < 10 XLM
+    const { container } = await mount();
+    await flush();
+    const buy = byText(container, 'Buy Yes') as HTMLButtonElement;
+    expect(buy.disabled).toBe(true);
+    expect(container.textContent).toMatch(/Insufficient balance \(you have 5(\.0+)? XLM\)/);
+    await click(buy);
+    expect(callAsWallet).not.toHaveBeenCalled();
+  });
+
   it('sends the exact collateral_amount and slippage-floored min_shares_out', async () => {
     setWallet(WALLET);
     const { container } = await mount();
