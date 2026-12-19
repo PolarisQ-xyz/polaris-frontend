@@ -56,7 +56,7 @@ export default function HomePage() {
   });
 
   const { data: ticker } = useQuery({
-    queryKey: ['ticker', 'xlm-usd'],
+    queryKey: qk.ticker(),
     queryFn: api.getXlmUsdPrice,
     enabled: !!featured,
     refetchInterval: 15_000,
@@ -137,7 +137,10 @@ export default function HomePage() {
             </Card>
           )}
 
-          <p className="text-sm text-[var(--muted)]">closes in {countdown}</p>
+          {/* #261: a countdown only while open; otherwise the market's status. */}
+          <p className="text-sm text-[var(--muted)]">
+            {featured.status === 'watching' && countdown ? `closes in ${countdown}` : statusLabel(featured.status)}
+          </p>
         </div>
 
         <div>

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { formatStroops, isDisplayCurrency, type DisplayCurrency } from '@/lib/format';
+import { qk } from '@/lib/query-keys';
 
 /** localStorage key for the persisted display-currency preference (#47). */
 export const DISPLAY_CURRENCY_KEY = 'polaris.displayCurrency';
@@ -69,7 +70,7 @@ export function DisplayCurrencyProvider({ children }: { children: React.ReactNod
 
   // Rate source: the configured XLM/USD Hermes feed (#259).
   const { data: ticker } = useQuery({
-    queryKey: ['ticker', 'xlm-usd'],
+    queryKey: qk.ticker(),
     queryFn: api.getXlmUsdPrice,
     enabled: currency === 'usd',
     refetchInterval: 60_000,

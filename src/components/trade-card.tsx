@@ -14,22 +14,11 @@ import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { useNextRound } from '@/lib/use-next-round';
 import { isValidRolloverPredecessor } from '@/lib/rollover';
+import { feeReserveFor } from '@/lib/wallet-reserve';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
 
 /** 2% — how much worse a fill is allowed to be than the quote at click-time before the trade reverts instead of silently eating the difference. */
 const SLIPPAGE_TOLERANCE_BPS = 200;
-
-/**
- * Emit a lifecycle event to the host page when this widget is embedded in an
- * iframe. Payloads are intentionally minimal — no wallet address, balance, or
- * position size — so a host site can measure conversions and react to
- * resolution without learning anything about the user. See the embed guide
- * for the documented schema.
- */
-function emitEmbedEvent(type: string, detail?: Record<string, unknown>) {
-  if (typeof window === 'undefined' || window.parent === window) return;
-  window.parent.postMessage({ type, ...detail }, '*');
-}
 
 /**
  * The buy/redeem card — the one piece of trade UI in this app, used by both
@@ -159,34 +148,6 @@ export function TradeCard({
     }
   }, [rolloverAmount]);
 
-  // Embed lifecycle: tell the host page the widget is ready once it mounts.
-  useEffect(() => {
-    emitEmbedEvent('polaris:ready');
-  }, []);
-
-  // Embed lifecycle: tell the host page a wallet connected. Fires on the
-  // transition into a connected wallet (including the connect-on-commit path
-  // in `handleTrade`), not on every render.
-  const wasConnected = useRef(false);
-  useEffect(() => {
-    if (wallet && !wasConnected.current) {
-      wasConnected.current = true;
-      emitEmbedEvent('polaris:connected');
-    } else if (!wallet) {
-      wasConnected.current = false;
-    }
-  }, [wallet]);
-
-  // Embed lifecycle: tell the host page when the embedded market resolves.
-  const lastStatus = useRef<MarketStatus | null>(null);
-  useEffect(() => {
-    const status = (market?.status ?? null) as MarketStatus | null;
-    if (status && status !== 'Open' && status !== 'watching' && lastStatus.current !== status) {
-      emitEmbedEvent('polaris:resolved', { status });
-    }
-    lastStatus.current = status;
-  }, [market?.status]);
-
   const payoutPreview = useMemo(() => {
     if (!state || !fee) return null;
     try {
@@ -218,7 +179,9 @@ export function TradeCard({
     }
   }, [amount]);
   const insufficientBalance =
-    balanceStroops != null && amountStroops > 0n && amountStroops > balanceStroops;
+    balanceStroops != null &&
+    amountStroops > 0n &&
+    amountStroops + feeReserveFor(wallet?.kind) > balanceStroops;
 
   if (!market) {
     return (

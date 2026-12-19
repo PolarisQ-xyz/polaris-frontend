@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
 import { byText, cleanup, click, flush, render } from '@/test/render';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 
@@ -62,7 +63,8 @@ afterEach(() => {
 describe('TradeCard buy', () => {
   it('renders with a connected wallet and a { balanceStroops } balance that covers the amount (#250)', async () => {
     setWallet(WALLET);
-    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '100000000' } as never); // 10 XLM
+    // 20 XLM covers the default 10 XLM plus the Freighter fee reserve.
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '200000000' } as never);
     const { container } = await mount();
     await flush();
     const buy = byText(container, 'Buy Yes') as HTMLButtonElement;
@@ -81,6 +83,27 @@ describe('TradeCard buy', () => {
     expect(container.textContent).toMatch(/Insufficient balance \(you have 5(\.0+)? XLM\)/);
     await click(buy);
     expect(callAsWallet).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Freighter fee reserve and clears the message when the amount is reduced (#251)', async () => {
+    setWallet(WALLET);
+    // 10.2 XLM: covers the 10 XLM amount but not amount + the 0.5 XLM reserve.
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '102000000' } as never);
+    const { container } = await mount();
+    await flush();
+    const buy = () => byText(container, 'Buy Yes') as HTMLButtonElement;
+    expect(buy().disabled).toBe(true);
+    expect(container.textContent).toMatch(/Insufficient balance \(you have 10\.2/);
+
+    const input = container.querySelector('input[inputmode="decimal"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, '1');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+    expect(container.textContent).not.toContain('Insufficient balance');
+    expect(buy().disabled).toBe(false);
   });
 
   it('sends the exact collateral_amount and slippage-floored min_shares_out', async () => {
