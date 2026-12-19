@@ -9,6 +9,7 @@ import { OddsBar } from '@/components/odds-bar';
 import { PerpetualTradeCard } from '@/components/perpetual-trade-card';
 import { stroopsToXlm, statusLabel, centsToUsd } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
+import { liveQueryOptions } from '@/lib/query-provider';
 
 export default function PerpetualDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -17,27 +18,27 @@ export default function PerpetualDetailPage({ params }: { params: Promise<{ id: 
   const { data: perpetual } = useQuery({
     queryKey: qk.perpetual.detail(id),
     queryFn: () => api.getPerpetual(id),
-    refetchOnWindowFocus: true,
+    ...liveQueryOptions,
   });
   const { data: price } = useQuery({
     queryKey: qk.perpetual.price(id),
     queryFn: () => api.getPerpetualPrice(id),
     refetchInterval: 15_000,
-    refetchOnWindowFocus: true,
+    ...liveQueryOptions,
     enabled: perpetual?.status === 'watching',
   });
   const { data: state } = useQuery({
     queryKey: qk.perpetual.state(id),
     queryFn: () => api.getPerpetualState(id),
     refetchInterval: perpetual?.status === 'watching' ? 15_000 : false,
-    refetchOnWindowFocus: true,
+    ...liveQueryOptions,
   });
   const { data: fee } = useQuery({
     queryKey: qk.perpetual.fee(id),
     queryFn: () => api.getPerpetualFee(id),
     enabled: perpetual?.status === 'watching',
     refetchInterval: 15_000,
-    refetchOnWindowFocus: true,
+    ...liveQueryOptions,
   });
 
   // Measure the fixed bottom trade sheet so page padding tracks its real height
