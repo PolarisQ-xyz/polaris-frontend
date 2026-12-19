@@ -117,11 +117,37 @@ describe('TradeCard buy', () => {
 });
 
 describe('TradeCard rollover', () => {
-  it('redeems the predecessor, then buys the redeemed amount, in that order', async () => {
-    setWallet(WALLET);
+  const CURRENT = { contractId: 'MKT', feedId: 7, status: 'watching', createdAt: 2_000 };
+  const PREDECESSOR = { contractId: 'OLD', feedId: 7, status: 'settled', createdAt: 1_000 };
+  const withPredecessor = (predecessor: Record<string, unknown>) =>
+    vi.mocked(api.getMarket).mockImplementation(async (id: string) =>
+      (id === 'OLD' ? predecessor : CURRENT) as never,
+    );
+  const oldPositionWins = () =>
     vi.mocked(api.getPosition).mockImplementation(async (id: string) =>
       (id === 'OLD' ? { yes: STAKE.toString(), no: '0' } : { yes: '0', no: '0' }) as never,
     );
+
+  it.each([
+    ['a different feed', { ...PREDECESSOR, feedId: 8 }],
+    ['a newer createdAt', { ...PREDECESSOR, createdAt: 3_000 }],
+    ['a market still open', { ...PREDECESSOR, status: 'watching' }],
+  ])('ignores a crafted rolloverFrom on %s: no redeem, only the buy', async (_why, predecessor) => {
+    setWallet(WALLET);
+    withPredecessor(predecessor);
+    oldPositionWins();
+    const { container } = await mount({ rolloverFromMarketId: 'OLD' });
+    await flush();
+    await click(byText(container, 'Buy Yes'));
+    await flush();
+    expect(vi.mocked(callAsWallet).mock.calls.map((c) => c[2])).toEqual(['buy']);
+    expect(api.getPosition).not.toHaveBeenCalledWith('OLD', expect.anything());
+  });
+
+  it('redeems the predecessor, then buys the redeemed amount, in that order', async () => {
+    setWallet(WALLET);
+    withPredecessor(PREDECESSOR);
+    oldPositionWins();
     const { container } = await mount({ rolloverFromMarketId: 'OLD' });
     await flush();
     await click(byText(container, 'Buy Yes'));
