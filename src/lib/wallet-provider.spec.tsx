@@ -113,4 +113,27 @@ describe('WalletProvider actions', () => {
     expect(ctx.emailStep).toBe('idle');
     expect(ctx.error).toBeNull();
   });
+
+  it('stays signed out after an email logout and reload even when Freighter is authorized', async () => {
+    vi.mocked(api.verifyEmailCode).mockResolvedValue({ address: 'GEMAIL' } as never);
+    await mount();
+    await flush();
+    await act(async () => {
+      await ctx.verifyEmailCode('a@b.co', '123456');
+    });
+    expect(ctx.wallet).toEqual({ kind: 'email', address: 'GEMAIL' });
+
+    await act(async () => ctx.logout());
+    expect(api.emailLogout).toHaveBeenCalled();
+    expect(ctx.wallet).toBeNull();
+
+    cleanup();
+    vi.mocked(getConnectedAddress).mockResolvedValue('GFREIGHTER' as never);
+    vi.mocked(api.getEmailSession).mockResolvedValue({ address: 'GEMAIL' } as never);
+    await mount();
+    await flush();
+    expect(ctx.wallet).toBeNull();
+    expect(getConnectedAddress).not.toHaveBeenCalled();
+    expect(api.getEmailSession).not.toHaveBeenCalled();
+  });
 });

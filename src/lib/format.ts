@@ -13,7 +13,8 @@ export function stroopsToXlm(stroops: string | bigint, fractionDigits = 2): stri
   const whole = abs / STROOPS_PER_XLM;
   const frac = abs % STROOPS_PER_XLM;
   const fracStr = frac.toString().padStart(7, '0').slice(0, fractionDigits);
-  return `${negative ? '-' : ''}${whole.toString()}.${fracStr}`;
+  const isZero = whole === 0n && !/[1-9]/.test(fracStr);
+  return `${negative && !isZero ? '-' : ''}${whole.toString()}.${fracStr}`;
 }
 
 /**
