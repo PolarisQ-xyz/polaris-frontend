@@ -175,6 +175,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setError("Couldn't sign out — try again");
         return;
       }
+      // Persist a "signed out" flag so the silent restore on mount doesn't
+      // sign the user back in — either as the email session or, worse, as a
+      // previously authorized Freighter wallet (#270).
+      setSignedOutFlag(true);
     } else {
       // Freighter has no programmatic "revoke" call — forgetting the address
       // client-side is the only disconnect this app can do; the extension
