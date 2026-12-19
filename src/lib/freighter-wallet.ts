@@ -143,31 +143,41 @@ type TradeContract = Record<
 >;
 
 /**
- * Contract specs are immutable per deployed WASM, so caching them by WASM
- * hash is safe and lets every market sharing one WASM reuse a single fetch.
- * Keyed by hash (not contract id) so a redeploy with a new WASM version
- * never collides with a stale spec. `contract.Client.from` is only called
- * on a cache miss; subsequent trades build `new contract.Client(spec, …)`
- * directly, skipping the extra RPC round trip and WASM download.
+ * Contract specs are cached in memory keyed by the contract id — a short
+ * identifier, unlike a WASM hash. A deployed contract id can't change its
+ * WASM without an upgrade, so the entry is safe to reuse across trades; if
+ * an upgrade does happen, `clearContractSpecCache` drops the stale entry
+ * (called on simulation/signing errors in `callAsWallet`).
+ *
+ * `contract.Client.from` is only called on a cache miss; subsequent trades
+ * build `new contract.Client(spec, …)` directly, skipping the extra RPC
+ * round trip and WASM download entirely.
  */
 const specCache = new Map<string, contract.Spec>();
+
+/** Drops one contract's cached spec, or the whole cache when called with no argument. */
+export function clearContractSpecCache(contractId?: string): void {
+  if (contractId === undefined) {
+    specCache.clear();
+  } else {
+    specCache.delete(contractId);
+  }
+}
 
 async function getContractSpec(
   contractId: string,
   rpcUrl: string,
   networkPassphrase: string,
 ): Promise<contract.Spec> {
-  const { contract, rpc } = await import('@stellar/stellar-sdk');
-  const server = new rpc.Server(rpcUrl);
-  const wasmHash = (await server.getContractWasmByContractId(contractId)).toString('hex');
-  const cached = specCache.get(wasmHash);
+  const cached = specCache.get(contractId);
   if (cached) return cached;
 
   // Cache miss: let the SDK fetch the spec once, then reuse it for every
-  // other contract sharing this WASM hash.
+  // subsequent trade against this contract.
+  const { contract } = await import('@stellar/stellar-sdk');
   const client = await contract.Client.from({ contractId, rpcUrl, networkPassphrase });
   const spec = client.spec;
-  specCache.set(wasmHash, spec);
+  specCache.set(contractId, spec);
   return spec;
 }
 
@@ -176,7 +186,7 @@ async function getContractSpec(
  *
  * - `'freighter'`: builds, simulates, and signs the transaction directly
  *   against Soroban RPC — the contract's real interface is fetched from the
- *   network once per WASM hash and cached (no bundled wasm/spec needed),
+ *   network once per contract id and cached (no bundled wasm/spec needed),
  *   and Freighter's own `signTransaction` plugs in as the client's signer
  *   as-is (the SDK's `Signer` type is documented to match it exactly). No
  *   backend relay, no sponsored fee — the connected wallet pays its own,
@@ -243,7 +253,15 @@ export async function callAsWallet(
     wireArgs[authParam] = wallet.address;
   }
 
-  const assembled = await tradeContract[functionName](wireArgs);
-  const sent = await assembled.signAndSend();
-  return { txHash: sent.sendTransactionResponse?.hash ?? '' };
+  try {
+    const assembled = await tradeContract[functionName](wireArgs);
+    const sent = await assembled.signAndSend();
+    return { txHash: sent.sendTransactionResponse?.hash ?? '' };
+  } catch (err) {
+    // A simulation/signing failure can mean the contract was upgraded and
+    // its interface changed — drop the cached spec so the next trade
+    // re-fetches it instead of reusing a stale one.
+    clearContractSpecCache(contractId);
+    throw err;
+  }
 }
