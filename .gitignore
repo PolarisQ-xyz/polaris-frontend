@@ -1,12 +1,12 @@
 node_modules/
 .next/
 out/
-.env
-.env.local
 next-env.d.ts
 tsconfig.tsbuildinfo
 .vercel
 .env*
+# Keep committed env templates (.env.local.example, .env.production.example …) tracked.
+!.env*.example
 
 # Playwright
 /test-results/

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { byText, cleanup, click, flush, render } from '@/test/render';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { stroopsToXlm } from '@/lib/format';
 
 vi.mock('@/lib/wallet-provider', () => ({ useWallet: vi.fn() }));
 vi.mock('@/lib/freighter-wallet', () => ({ callAsWallet: vi.fn() }));
@@ -132,5 +133,25 @@ describe('TradeCard redeem', () => {
     const { container } = await mount();
     await flush();
     expect(byText(container, 'Redeem')).toBeNull();
+  });
+});
+
+describe('TradeCard payout preview (#249)', () => {
+  it('renders the payout as a number, plus the slippage minimum, without a React child error', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setWallet(WALLET);
+    const { container } = await mount();
+    await flush();
+    const estimate = STAKE + estimateBuyOut('Yes', STAKE, POOL_YES, POOL_NO, FEE_BPS);
+    const payout = stroopsToXlm(estimate.toString());
+    const minReceived = stroopsToXlm(withSlippageTolerance(estimate, 200).toString());
+    expect(payout).toMatch(/^[\d.,]+$/);
+    expect(container.textContent).toContain(`You get ${payout} XLM if YES wins`);
+    expect(container.textContent).toContain(`Minimum received (2% slippage): ${minReceived} XLM`);
+    expect(container.textContent).not.toContain('[object Object]');
+    expect(
+      consoleError.mock.calls.some((args) => String(args[0]).includes('Objects are not valid as a React child')),
+    ).toBe(false);
+    consoleError.mockRestore();
   });
 });

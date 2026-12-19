@@ -376,8 +376,11 @@ export function TradeCard({
             <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm">
               {payoutPreview ? (
                 <>
-                  You get <span className="font-semibold">{payoutPreview} XLM</span> if {side.toUpperCase()}{' '}
+                  You get <span className="font-semibold">{payoutPreview.payout} XLM</span> if {side.toUpperCase()}{' '}
                   wins <span className="text-[var(--faint)]">(you stake {amount || '0'} XLM)</span>
+                  <span className="mt-1 block text-[11px] text-[var(--faint)]">
+                    Minimum received (2% slippage): {payoutPreview.minReceived} XLM
+                  </span>
                 </>
               ) : (
                 <span className="text-[var(--faint)]">Enter an amount to see your payout</span>
