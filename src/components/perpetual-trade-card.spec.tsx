@@ -79,4 +79,30 @@ describe('PerpetualTradeCard', () => {
     expect(text()).toContain('Trading is closed.');
     expect(queryButton('Redeem')).toBeUndefined();
   });
+
+  it('labels the button with the side and keeps it disabled until a quote exists (#256)', async () => {
+    setup('watching');
+    m.queries.perpetualFee = undefined;
+    await render(<PerpetualTradeCard perpetualId={ID} />);
+    expect(getButton('Buy Yes').disabled).toBe(true);
+    cleanup();
+
+    setup('watching');
+    await render(<PerpetualTradeCard perpetualId={ID} />);
+    expect(getButton('Buy Yes').disabled).toBe(false);
+    await click(getButton('NO'));
+    expect(getButton('Buy No')).toBeTruthy();
+  });
+
+  it('open with a position: shows "Your position" (#255)', async () => {
+    setup('watching', { yes: (3n * XLM).toString(), no: '0' });
+    await render(<PerpetualTradeCard perpetualId={ID} />);
+    expect(text()).toMatch(/Your position: 3(\.0+)? YES \/ 0(\.0+)? NO/);
+  });
+
+  it('open with a zero position: shows no position footer (#255)', async () => {
+    setup('watching', { yes: '0', no: '0' });
+    await render(<PerpetualTradeCard perpetualId={ID} />);
+    expect(text()).not.toContain('Your position');
+  });
 });

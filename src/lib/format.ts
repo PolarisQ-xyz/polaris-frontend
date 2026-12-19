@@ -130,3 +130,6 @@ export function isPollableStatus(status: string | undefined): boolean {
 
 /** Short-interval polling isn't real push (no websocket/SSE exists) — frequent enough to feel near-instant around an expiry without hammering the backend indefinitely. */
 export const RESOLUTION_POLL_MS = 8_000;
+
+/** The 15s tier from docs/ARCHITECTURE.md "Query keys & polling": prices, fees and live state that move with trading activity. */
+export const PRICE_POLL_MS = 15_000;

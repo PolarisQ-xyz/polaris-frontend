@@ -15,7 +15,9 @@ import {
   stroopsToXlm,
   isPollableStatus,
   RESOLUTION_POLL_MS,
+  PRICE_POLL_MS,
 } from '@/lib/format';
+import { qk } from '@/lib/query-keys';
 import { useCountdown } from '@/lib/use-countdown';
 
 export default function MarketDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -45,7 +47,7 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
     };
   }, []);
 
-  const { data: market } = useQuery({
+  const { data: market, isLoading } = useQuery({
     queryKey: qk.market.detail(id),
     queryFn: () => api.getMarket(id),
     refetchInterval: (query) => (isPollableStatus(query.state.data?.status) ? RESOLUTION_POLL_MS : false),
@@ -94,7 +96,7 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
     queryKey: qk.market.fee(id),
     queryFn: () => api.getFee(id),
     enabled: market?.status === 'watching',
-    refetchInterval: 15_000,
+    refetchInterval: PRICE_POLL_MS,
     refetchOnWindowFocus: true,
   });
 
