@@ -61,6 +61,16 @@ describe('PerpetualTradeCard', () => {
     );
   });
 
+  it('blocks Buy and shows the XLM balance when the amount exceeds { balanceStroops } (#254)', async () => {
+    setup('watching');
+    m.queries.walletBalance = { balanceStroops: (5n * XLM).toString() }; // 5 XLM < default 10 XLM
+    await render(<PerpetualTradeCard perpetualId={ID} />);
+    expect(getButton('Buy Yes').disabled).toBe(true);
+    expect(text()).toMatch(/Insufficient balance \(you have 5(\.0+)? XLM\)/);
+    await click(getButton('Buy Yes'));
+    expect(m.callAsWallet).not.toHaveBeenCalled();
+  });
+
   it('terminated with a position: shows 0.5/share copy and redeems with contractKind "perpetual"', async () => {
     setup('terminated', { yes: (4n * XLM).toString(), no: '0' });
     await render(<PerpetualTradeCard perpetualId={ID} />);
