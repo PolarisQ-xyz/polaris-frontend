@@ -1,7 +1,9 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, isUnauthorized } from './api';
+import { qk } from './query-keys';
 
 const STORAGE_KEY = 'polaris.adminKey';
 
@@ -20,7 +22,8 @@ interface AdminKeyContextValue {
   /**
    * Clears the stored key and returns to the gate. Removes the
    * `sessionStorage` entry so a reload after locking does not restore
-   * access, and resets in-memory state to `'unset'`.
+   * access, resets in-memory state to `'unset'`, and drops every cached
+   * `['admin', …]` query so dashboard data doesn't linger in memory.
    */
   lock: () => void;
 }
@@ -42,6 +45,7 @@ const AdminKeyContext = createContext<AdminKeyContextValue | null>(null);
  * before; real enforcement stays 100% server-side in `AdminGuard`.
  */
 export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [adminKey, setAdminKeyState] = useState('');
   const [status, setStatus] = useState<AdminKeyStatus>('unset');
 
@@ -94,9 +98,21 @@ export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
     window.sessionStorage.setItem(STORAGE_KEY, key);
   }, []);
 
-  return (
-    <AdminKeyContext.Provider value={{ adminKey, setAdminKey, status }}>{children}</AdminKeyContext.Provider>
+  const lock = useCallback(() => {
+    window.sessionStorage.removeItem(STORAGE_KEY);
+    setAdminKeyState('');
+    setStatus('unset');
+    // removeQueries, not invalidateQueries: invalidating would refetch with
+    // the key we're discarding and keep the old data around meanwhile.
+    queryClient.removeQueries({ queryKey: qk.admin.all() });
+  }, [queryClient]);
+
+  const value = useMemo(
+    () => ({ adminKey, setAdminKey, status, lock }),
+    [adminKey, setAdminKey, status, lock],
   );
+
+  return <AdminKeyContext.Provider value={value}>{children}</AdminKeyContext.Provider>;
 }
 
 export function useAdminKey(): AdminKeyContextValue {

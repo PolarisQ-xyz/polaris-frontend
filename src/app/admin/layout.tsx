@@ -8,12 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
 function AdminGate({ children }: { children: React.ReactNode }) {
-  const { adminKey, setAdminKey, status } = useAdminKey();
-  // A local draft, submitted explicitly, rather than binding the input
-  // straight to `adminKey`: the provider's probe effect fires on every
-  // `adminKey` change, so binding directly would fire one request per
-  // keystroke while typing instead of once on submit.
-  const [draft, setDraft] = useState('');
+  const { status } = useAdminKey();
 
   if (status === 'valid') {
     return (
@@ -31,6 +26,19 @@ function AdminGate({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+
+  // A separate component so its draft state unmounts with it: after "Sign
+  // out" the gate comes back with an empty field, not the key just dropped.
+  return <KeyGate />;
+}
+
+function KeyGate() {
+  const { adminKey, setAdminKey, status } = useAdminKey();
+  // A local draft, submitted explicitly, rather than binding the input
+  // straight to `adminKey`: the provider's probe effect fires on every
+  // `adminKey` change, so binding directly would fire one request per
+  // keystroke while typing instead of once on submit.
+  const [draft, setDraft] = useState('');
 
   // Automatically re-checking a key already in sessionStorage from a prior
   // visit — show a quiet loading state, not an empty form flashing in.
