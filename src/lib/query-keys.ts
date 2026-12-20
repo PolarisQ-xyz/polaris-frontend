@@ -31,11 +31,20 @@ export const qk = {
   wallet: {
     balance: (address: Id) => ['walletBalance', address] as const,
   },
+  /**
+   * Live oracle price for a price feed (`api.getTickerPrice`). Keyed by the
+   * numeric feed id only — never a contract id — so every consumer of the
+   * same feed (market page, home hero, display-currency rate) shares one
+   * cache entry.
+   */
+  ticker: (feedId: number | undefined) => ['ticker', feedId] as const,
   portfolio: {
     marketRow: (id: Id, address: Id) => ['portfolio-row', id, address] as const,
     perpetualRow: (id: Id, address: Id) => ['portfolio-perpetual-row', id, address] as const,
   },
   admin: {
+    /** Prefix matching every admin query, for dropping them all on sign-out. */
+    all: () => ['admin'] as const,
     overview: (key: string) => ['admin', 'overview', key] as const,
     feeRevenue: (key: string) => ['admin', 'fee-revenue', key] as const,
     treasury: (key: string) => ['admin', 'treasury', key] as const,

@@ -173,7 +173,7 @@ export default function AllMarketsPage() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ['markets'],
+    queryKey: qk.markets.list(),
     queryFn: api.listMarkets,
     refetchInterval: 30_000,
   });

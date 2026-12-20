@@ -75,7 +75,7 @@ export function PerpetualTradeCard({
   // Shared balance query — same key as `auth-controls.tsx`, so this reads
   // the already-fetched value instead of issuing a second request.
   const { data: balance } = useQuery({
-    queryKey: ['walletBalance', wallet?.address],
+    queryKey: qk.wallet.balance(wallet?.address),
     queryFn: () => api.getBalance(wallet!.address),
     enabled: !!wallet,
   });

@@ -17,6 +17,7 @@ import {
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
 import { useCountdown } from '@/lib/use-countdown';
+import { qk } from '@/lib/query-keys';
 
 export default function MarketDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -56,7 +57,7 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
   // before this one — the relationship `useNextRound` defines. Otherwise the
   // redeem in TradeCard.handleTrade would target an arbitrary contract.
   const { data: rolloverCandidate } = useQuery({
-    queryKey: ['market', rolloverFrom],
+    queryKey: qk.market.detail(rolloverFrom),
     queryFn: () => api.getMarket(rolloverFrom!),
     enabled: !!rolloverFrom,
     retry: false,
@@ -79,7 +80,7 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
     refetchOnWindowFocus: true,
   });
   const { data: ticker } = useQuery({
-    queryKey: ['ticker', market?.feedId],
+    queryKey: qk.ticker(market?.feedId),
     queryFn: () => api.getTickerPrice(market!.feedId),
     refetchInterval: PRICE_POLL_MS,
     enabled: !!market?.feedId,

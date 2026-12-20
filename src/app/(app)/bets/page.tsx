@@ -30,7 +30,10 @@ function PositionGate({
 }) {
   const { wallet } = useWallet();
   const { data: position } = useQuery({
-    queryKey: [kind === 'market' ? 'position' : 'perpetualPosition', contractId, wallet?.address],
+    queryKey:
+      kind === 'market'
+        ? qk.market.position(contractId, wallet?.address)
+        : qk.perpetual.position(contractId, wallet?.address),
     queryFn: () =>
       kind === 'market'
         ? api.getPosition(contractId, wallet!.address)
@@ -46,11 +49,11 @@ function PositionGate({
 function PositionRow({ contractId }: { contractId: string }) {
   const { wallet } = useWallet();
   const { data: market } = useQuery({
-    queryKey: ['market', contractId],
+    queryKey: qk.market.detail(contractId),
     queryFn: () => api.getMarket(contractId),
   });
   const { data: state } = useQuery({
-    queryKey: ['state', contractId],
+    queryKey: qk.market.state(contractId),
     queryFn: () => api.getMarketState(contractId),
   });
   const { data: position } = useQuery({

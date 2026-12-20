@@ -27,7 +27,7 @@ export default function HomePage() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ['markets'],
+    queryKey: qk.markets.list(),
     queryFn: api.listMarkets,
     refetchInterval: 30_000,
   });
@@ -56,8 +56,8 @@ export default function HomePage() {
   });
 
   const { data: ticker } = useQuery({
-    queryKey: ['ticker', featured?.contractId],
-    queryFn: () => api.getTickerPrice(featured!.contractId),
+    queryKey: qk.ticker(featured?.feedId),
+    queryFn: () => api.getTickerPrice(String(featured!.feedId)),
     enabled: !!featured,
     refetchInterval: 15_000,
   });

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { formatStroops, isDisplayCurrency, type DisplayCurrency } from '@/lib/format';
+import { qk } from '@/lib/query-keys';
 
 /** localStorage key for the persisted display-currency preference (#47). */
 export const DISPLAY_CURRENCY_KEY = 'polaris.displayCurrency';
@@ -69,13 +70,13 @@ export function DisplayCurrencyProvider({ children }: { children: React.ReactNod
 
   // Rate source: the price feed of any listed market (every market is XLM/USD).
   const { data: markets } = useQuery({
-    queryKey: ['markets'],
+    queryKey: qk.markets.list(),
     queryFn: api.listMarkets,
     enabled: currency === 'usd',
   });
   const feedId = markets?.[0]?.feedId;
   const { data: ticker } = useQuery({
-    queryKey: ['display-currency-rate', feedId],
+    queryKey: qk.ticker(feedId),
     queryFn: () => api.getTickerPrice(String(feedId)),
     enabled: currency === 'usd' && feedId !== undefined,
     refetchInterval: 60_000,
