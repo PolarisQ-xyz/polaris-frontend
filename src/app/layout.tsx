@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import { QueryProvider } from '@/lib/query-provider';
 import { WalletProvider } from '@/lib/wallet-provider';
 import { DisplayCurrencyProvider } from '@/lib/display-currency';
@@ -18,11 +19,14 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Set per request by src/proxy.ts. Reading headers() also opts every page
+  // into dynamic rendering, which a per-request nonce requires.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang="en" suppressHydrationWarning>
       {/* reads localStorage before first paint to avoid theme flash */}
-      <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}` }} />
+      <script nonce={nonce} dangerouslySetInnerHTML={{ __html:`try{var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}` }} />
       <body>
         <QueryProvider>
           <DisplayCurrencyProvider>
