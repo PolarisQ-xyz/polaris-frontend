@@ -4,31 +4,72 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useWallet } from '@/lib/wallet-provider';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { shortAddress } from '@/lib/format';
 import { useFormatStroops } from '@/lib/display-currency';
 import { qk } from '@/lib/query-keys';
 
-/** Backend rate-limits OTP requests; keep the resend link disabled for this long after each successful send so the user isn't just bouncing off that limit. */
-const RESEND_COOLDOWN_SECS = 30;
+/** Backend rate-limits OTP requests; keep "Resend code" disabled for this long after each successful send so the user isn't just bouncing off that limit (#126). */
+export const RESEND_COOLDOWN_SECS = 30;
 
-type EmailStep = 'idle' | 'code-sent';
-
-export function AuthControls() {
+/**
+ * The full sign-in state machine — connect a Stellar wallet (Freighter) in
+ * one click, with an email fallback (see `EmailAuthService`'s doc comment
+ * in polaris-oracle for why that exists), plus sign-out once a wallet
+ * exists. Shared between the header (`(app)/layout.tsx`) and the embed
+ * widget rather than duplicated, since the state machine itself (five
+ * distinct phases: signed-in, connecting, email-idle, email-code-sent,
+ * signed-out) is identical between them — only sizing differs, via
+ * `compact`.
+ */
+export function AuthControls({ compact = false }: { compact?: boolean }) {
   const formatStroops = useFormatStroops();
-  const { address, email, connectEmail, disconnect } = useWallet();
-  const [emailStep, setEmailStep] = useState<EmailStep>('idle');
-  const [emailInput, setEmailInput] = useState('');
-  const [codeInput, setCodeInput] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    wallet,
+    connecting,
+    freighterAvailable,
+    connectWallet,
+    emailStep,
+    emailBusy,
+    requestEmailCode,
+    verifyEmailCode,
+    resetEmailFlow,
+    logout,
+  } = useWallet();
+  const [showEmail, setShowEmail] = useState(false);
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [cooldown, setCooldown] = useState(0);
-  const cooldownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // One tick per second while a resend cooldown is running.
   useEffect(() => {
-    return () => {
-      if (cooldownTimer.current) clearInterval(cooldownTimer.current);
-    };
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  // Landing-page CTAs (`?new=1`, see hero.tsx/final-cta.tsx) land here
+  // rather than silently opening Freighter's connect prompt on page load —
+  // that requires a real user gesture, a query param alone can't satisfy
+  // it. This just relabels and highlights the actual button a first-time
+  // visitor needs to click. Read via window.location (not useSearchParams)
+  // so this component doesn't force a Suspense boundary onto every page
+  // that renders it.
+  //
+  // Deliberately not a lazy useState initializer: this is server-rendered
+  // first (no query string known server-side), and matching that on the
+  // client's first hydration pass avoids a real hydration mismatch.
+  const [firstTimeIntent, setFirstTimeIntent] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('new') === '1') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFirstTimeIntent(true);
+      params.delete('new');
+      const rest = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : ''));
+    }
   }, []);
 
   const { data: balance } = useQuery({
@@ -38,16 +79,20 @@ export function AuthControls() {
     refetchInterval: 20_000,
   });
 
-  function resetEmailFlow() {
-    setEmailStep('idle');
-    setCodeInput('');
-    setError(null);
-    if (cooldownTimer.current) clearInterval(cooldownTimer.current);
-    cooldownTimer.current = null;
-    setCooldown(0);
+  const linkClass = `${compact ? 'text-[10px]' : 'text-[11px]'} text-[var(--muted)] underline hover:text-[var(--ink)] disabled:no-underline disabled:opacity-50`;
+
+  async function sendCode() {
+    const sent = await requestEmailCode(email);
+    if (sent) setCooldown(RESEND_COOLDOWN_SECS);
   }
 
-  if (address) {
+  function changeEmail() {
+    setCode('');
+    setCooldown(0);
+    resetEmailFlow();
+  }
+
+  if (wallet) {
     return (
       <div className="flex items-center gap-2">
         {balance && (
@@ -58,72 +103,88 @@ export function AuthControls() {
         <span className="rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-mono">
           {shortAddress(wallet.address)}
         </span>
-        <button
-          type="button"
-          onClick={() => disconnect()}
-          className="rounded border border-neutral-700 px-3 py-1 text-xs hover:border-neutral-500"
-        >
-          Disconnect
+        <button type="button" onClick={() => void logout()} className={linkClass}>
+          Sign out
         </button>
       </div>
     );
   }
 
-  if (emailStep === 'code-sent') {
+  if (connecting) {
     return (
-      <form onSubmit={handleVerify} className="flex flex-col gap-2 text-sm">
-        <p className="text-xs text-neutral-400">
-          We sent a code to <span className="font-mono">{emailInput}</span>.
-        </p>
-        <input
-          type="text"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          placeholder="6-digit code"
-          value={codeInput}
-          onChange={(e) => setCodeInput(e.target.value)}
-          className="rounded border border-neutral-700 bg-transparent px-3 py-1.5 text-sm"
-        />
-        {error && <p className="text-xs text-red-400">{error}</p>}
-        <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            disabled={busy || !codeInput}
-            className="rounded bg-white px-3 py-1 text-xs font-medium text-black disabled:opacity-50"
-          >
-            {busy ? 'Verifying…' : 'Verify'}
-          </button>
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={busy || cooldown > 0}
-            className="text-xs text-neutral-400 underline-offset-2 hover:underline disabled:no-underline disabled:opacity-50"
-          >
-            {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
-          </button>
-        </form>
-      );
-    }
+      <Button size="sm" disabled>
+        Confirm in Freighter…
+      </Button>
+    );
+  }
 
+  const effectiveShowEmail = showEmail || freighterAvailable === false;
+
+  if (effectiveShowEmail && emailStep === 'code-sent') {
     return (
       <form
         className="flex flex-col items-end gap-1"
         onSubmit={(e) => {
           e.preventDefault();
-          void requestEmailCode(email);
+          void verifyEmailCode(email, code);
         }}
       >
         <div className="flex items-center gap-2">
-          <input
+          <Input
+            autoFocus
+            size="sm"
+            disabled={emailBusy}
+            className="w-24 disabled:opacity-60"
+            placeholder="6-digit code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          />
+          <Button size="sm" type="submit" disabled={emailBusy || code.length !== 6}>
+            {emailBusy ? 'Verifying…' : 'Verify'}
+          </Button>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void sendCode()}
+            disabled={emailBusy || cooldown > 0}
+            className={linkClass}
+          >
+            {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+          </button>
+          <button type="button" onClick={changeEmail} className={linkClass}>
+            Use a different email
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  if (effectiveShowEmail) {
+    return (
+      <form
+        className="flex flex-col items-end gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void sendCode();
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <Input
             autoFocus
             type="email"
+            size="sm"
+            autoComplete="email"
             disabled={emailBusy}
-            className={`${inputClass} w-36 disabled:opacity-60`}
+            className="w-36 disabled:opacity-60"
             placeholder="you@email.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <Button size={btnSize} type="submit" disabled={emailBusy || !email}>
+          <Button size="sm" type="submit" disabled={emailBusy || !email}>
             {emailBusy ? 'Sending…' : 'Send code'}
           </Button>
         </div>
@@ -135,26 +196,17 @@ export function AuthControls() {
           <button type="button" onClick={() => setShowEmail(false)} className={linkClass}>
             Use a wallet instead
           </button>
-        </div>
+        )}
       </form>
     );
   }
 
   return (
-    <form onSubmit={handleRequestCode} className="flex flex-col gap-2 text-sm">
-      <input
-        type="email"
-        autoComplete="email"
-        placeholder="you@example.com"
-        value={emailInput}
-        onChange={(e) => setEmailInput(e.target.value)}
-        className="rounded border border-neutral-700 bg-transparent px-3 py-1.5 text-sm"
-      />
-      {error && <p className="text-xs text-red-400">{error}</p>}
-      <button
-        type="submit"
-        disabled={busy || !emailInput}
-        className="rounded bg-white px-3 py-1 text-xs font-medium text-black disabled:opacity-50"
+    <div className="flex flex-col items-end gap-1">
+      <Button
+        size="sm"
+        onClick={() => void connectWallet()}
+        className={firstTimeIntent ? 'animate-pulse ring-2 ring-[var(--accent)] ring-offset-2' : undefined}
       >
         {compact ? (
           'Connect Wallet'
@@ -173,6 +225,6 @@ export function AuthControls() {
       <button type="button" onClick={() => setShowEmail(true)} className={linkClass}>
         or use email
       </button>
-    </form>
+    </div>
   );
 }
