@@ -11,9 +11,8 @@ interface AdminKeyContextValue {
   adminKey: string;
   setAdminKey: (key: string) => void;
   /**
-   * `'unset'` — no key entered yet, no probe made (matches the old
-   * `use-admin-key.ts` disablement idiom: no network call before a key
-   * exists). `'checking'` — a probe is in flight. `'valid'`/`'invalid'` —
+   * `'unset'` — no key entered yet, no probe made (no network call before
+   * a key exists). `'checking'` — a probe is in flight. `'valid'`/`'invalid'` —
    * the last probe's result for the *current* key value.
    */
   status: AdminKeyStatus;
@@ -28,11 +27,9 @@ interface AdminKeyContextValue {
 const AdminKeyContext = createContext<AdminKeyContextValue | null>(null);
 
 /**
- * Scoped to the `/admin/*` tree only — deliberately separate from
- * `lib/use-admin-key.ts`, which `(app)/create/page.tsx` still uses
- * unchanged. Promoting that hook into a shared context was in scope for
- * the admin dashboard rebuild; touching `/create` (a different page this
- * work wasn't asked to change) wasn't.
+ * The app's only admin-key source, scoped to the `/admin/*` tree (it lives
+ * in `admin/layout.tsx`). Every admin page, including the create-market
+ * form at `/admin/create`, reads the key from here (#323).
  *
  * New behavior, not a promotion of old behavior: today's flat admin page
  * does zero gating (just disables buttons on an empty key) and lets a bad
@@ -46,8 +43,10 @@ export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AdminKeyStatus>('unset');
 
   useEffect(() => {
-    // Same hydration-mismatch reasoning as use-admin-key.ts: sessionStorage
-    // is only readable client-side, so this can't be a lazy initializer.
+    // sessionStorage is only readable client-side, and the server renders
+    // with no key, so reading it in a lazy initializer would make the
+    // client's first hydration pass differ from the server markup. The
+    // effect's one extra render avoids that hydration mismatch.
     const stored = window.sessionStorage.getItem(STORAGE_KEY);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (stored) setAdminKeyState(stored);
@@ -56,7 +55,7 @@ export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Resets status when the key is cleared (e.g. logout) — a deliberate
     // synchronous transition, same accepted pattern already suppressed in
-    // wallet-provider.tsx and use-admin-key.ts, not an accidental
+    // wallet-provider.tsx, not an accidental
     // render-triggering setState. (Arming 'checking' below, right before
     // kicking off the async probe, isn't flagged by the same rule.)
     if (!adminKey) {
@@ -94,8 +93,15 @@ export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
     window.sessionStorage.setItem(STORAGE_KEY, key);
   }, []);
 
+  const lock = useCallback(() => {
+    setAdminKeyState('');
+    window.sessionStorage.removeItem(STORAGE_KEY);
+  }, []);
+
   return (
-    <AdminKeyContext.Provider value={{ adminKey, setAdminKey, status }}>{children}</AdminKeyContext.Provider>
+    <AdminKeyContext.Provider value={{ adminKey, setAdminKey, status, lock }}>
+      {children}
+    </AdminKeyContext.Provider>
   );
 }
 

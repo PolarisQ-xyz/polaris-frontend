@@ -13,7 +13,9 @@ export function stroopsToXlm(stroops: string | bigint, fractionDigits = 2): stri
   const whole = abs / STROOPS_PER_XLM;
   const frac = abs % STROOPS_PER_XLM;
   const fracStr = frac.toString().padStart(7, '0').slice(0, fractionDigits);
-  return `${negative ? '-' : ''}${whole.toString()}.${fracStr}`;
+  // A tiny negative that rounds to zero at this precision prints as "0.00", not "-0.00".
+  const roundsToZero = whole === 0n && /^0*$/.test(fracStr);
+  return `${negative && !roundsToZero ? '-' : ''}${whole.toString()}.${fracStr}`;
 }
 
 /**
@@ -80,8 +82,13 @@ export function formatStroops(
   return `${stroopsToXlm(value)} XLM`;
 }
 
-export function formatCountdown(expiryUnixSecs: number): string {
-  const diff = expiryUnixSecs * 1000 - Date.now();
+/**
+ * "Closes in …" label for `remainingMs` milliseconds left. Pure: the caller
+ * supplies the remaining time, so this never reads the clock (see
+ * `useCountdown`, which owns `now`).
+ */
+export function formatCountdown(remainingMs: number): string {
+  const diff = remainingMs;
   if (diff <= 0) return 'expired';
   const secs = Math.floor(diff / 1000);
   if (secs < 60) return `${secs}s`;
@@ -101,9 +108,10 @@ export function formatDateTime(unixMs: number): string {
   });
 }
 
-export function shortAddress(address: string): string {
-  if (address.length <= 12) return address;
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+/** `GABCDE…WXYZ`: `tail + 2` leading and `tail` trailing characters (6…4 by default). */
+export function shortAddress(address: string, tail = 4): string {
+  if (address.length <= tail * 2 + 4) return address;
+  return `${address.slice(0, tail + 2)}…${address.slice(-tail)}`;
 }
 
 const STATUS_LABELS: Record<string, string> = {
