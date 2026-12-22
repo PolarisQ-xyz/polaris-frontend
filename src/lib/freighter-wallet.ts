@@ -2,6 +2,7 @@ import type { contract } from '@stellar/stellar-sdk';
 import Freighter from '@stellar/freighter-api';
 import { api } from './api';
 import { config, networkDisplayNameFromPassphrase } from './config';
+import { requireTransactionHash } from './transaction-result';
 import { AUTH_ADDRESS_PARAM, I128_FIELDS, PREDICTION_FIELD, type TradeFunction } from './trade-args';
 
 /**
@@ -246,9 +247,5 @@ export async function callAsWallet(
 
   const assembled = await tradeContract[functionName](wireArgs);
   const sent = await assembled.signAndSend();
-  const txHash = sent.sendTransactionResponse?.hash ?? sent.getTransactionResponse?.txHash;
-  if (!txHash) {
-    throw new Error('Transaction was sent but no hash was returned — check your wallet history.');
-  }
-  return { txHash };
+  return { txHash: requireTransactionHash(sent) };
 }
