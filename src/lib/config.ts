@@ -50,6 +50,16 @@ export function networkNameFromPassphrase(passphrase: string): string {
   return NETWORK_NAMES[passphrase] ?? 'testnet';
 }
 
+/** Human-readable label for network configuration and wallet guidance. */
+export function networkDisplayNameFromPassphrase(passphrase: string): string {
+  const names: Record<string, string> = {
+    'Public Global Stellar Network ; September 2015': 'Mainnet',
+    'Test SDF Network ; September 2015': 'Testnet',
+    'Test SDF Future Network ; October 2022': 'Futurenet',
+  };
+  return names[passphrase] ?? passphrase;
+}
+
 export function explorerTxUrl(hash: string): string {
   const network = networkNameFromPassphrase(config.stellarNetworkPassphrase);
   return `https://stellar.expert/explorer/${network}/tx/${hash}`;

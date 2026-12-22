@@ -1,7 +1,7 @@
 import type { contract } from '@stellar/stellar-sdk';
 import Freighter from '@stellar/freighter-api';
 import { api } from './api';
-import { config } from './config';
+import { config, networkDisplayNameFromPassphrase } from './config';
 import { AUTH_ADDRESS_PARAM, I128_FIELDS, PREDICTION_FIELD, type TradeFunction } from './trade-args';
 
 /**
@@ -116,8 +116,9 @@ export async function connectFreighter(): Promise<string> {
     throw new Error(netError.message);
   }
   if (networkPassphrase !== config.stellarNetworkPassphrase) {
+    const expectedNetwork = networkDisplayNameFromPassphrase(config.stellarNetworkPassphrase);
     throw new Error(
-      `Freighter is set to the wrong network. Switch it to Testnet (currently: ${networkPassphrase}) and try again.`,
+      `Freighter is set to the wrong network. Switch it to ${expectedNetwork} (currently: ${networkPassphrase}) and try again.`,
     );
   }
 
@@ -245,5 +246,9 @@ export async function callAsWallet(
 
   const assembled = await tradeContract[functionName](wireArgs);
   const sent = await assembled.signAndSend();
-  return { txHash: sent.sendTransactionResponse?.hash ?? '' };
+  const txHash = sent.sendTransactionResponse?.hash ?? sent.getTransactionResponse?.txHash;
+  if (!txHash) {
+    throw new Error('Transaction was sent but no hash was returned — check your wallet history.');
+  }
+  return { txHash };
 }
