@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { centsToUsd, statusLabel } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
 import { useWatchlist } from '@/lib/watchlist';
+import { useCountdown } from '@/lib/use-countdown';
 import { cn } from '@/lib/cn';
 
 function statusTone(status: string): 'yes' | 'no' | 'warn' | 'neutral' {
