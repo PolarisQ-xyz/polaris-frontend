@@ -125,6 +125,35 @@ const validatePrice = shape<{ yesBps: number; noBps: number; yesBpsChange: numbe
   if (o.yesBpsChange != null) checkNumbers(o, e, ['yesBpsChange']);
 });
 
+/** Live XLM/USD spot price, normalised from Pyth Hermes (#259). */
+export type XlmUsdPrice = { priceCents: number; publishTime: number };
+
+/**
+ * Parse the Hermes `/v2/updates/price/latest` body the oracle forwards from
+ * `/prices/:id`: `parsed[0].price = { price: "<int>", expo: <int>,
+ * publish_time: <unix s> }`, where the USD price is `price * 10^expo`.
+ * Throws on anything else, like the other response validators.
+ */
+export function parseHermesPrice(body: unknown, endpoint = '/prices'): XlmUsdPrice {
+  const bad = (why: string) => new Error(`${endpoint}: unexpected Hermes response (${why})`);
+  const parsed = (body as { parsed?: unknown } | null)?.parsed;
+  if (!Array.isArray(parsed) || parsed.length === 0) throw bad('no parsed[0]');
+  const price = (parsed[0] as { price?: unknown } | null)?.price as
+    | { price?: unknown; expo?: unknown; publish_time?: unknown }
+    | undefined;
+  if (!price || typeof price !== 'object') throw bad('no parsed[0].price');
+  const raw = typeof price.price === 'string' || typeof price.price === 'number' ? Number(price.price) : NaN;
+  const expo = price.expo;
+  const publishTime = price.publish_time;
+  if (!Number.isFinite(raw) || raw <= 0) throw bad('price is not a positive number');
+  if (typeof expo !== 'number' || !Number.isInteger(expo)) throw bad('expo is not an integer');
+  if (typeof publishTime !== 'number' || !Number.isFinite(publishTime)) throw bad('publish_time is missing');
+  // Cents = price * 10^(expo + 2). Round to 1/10000 of a cent to drop float noise.
+  const priceCents = Math.round(raw * 10 ** (expo + 2) * 10_000) / 10_000;
+  if (!(priceCents > 0)) throw bad('price rounds to zero');
+  return { priceCents, publishTime };
+}
+
 export type ApiError = Error & { status?: number };
 
 /** True only for a real "this key is wrong/missing" response — see `AdminGuard`, which throws `UnauthorizedException` (401) specifically so callers like `AdminKeyProvider`'s probe can rely on this rather than guessing from a generic network failure. */
@@ -233,7 +262,11 @@ export const api = {
   getPrice: (id: string) =>
     request<{ yesBps: number; noBps: number; yesBpsChange: number | null }>(`/markets/${id}/price`, undefined, validatePrice),
   getFee: (id: string) => request<{ feeBps: number }>(`/markets/${id}/fee`, undefined, validateFee),
-  getTickerPrice: (feedId: string) => request<unknown>(`/prices/${feedId}`),
+  /** The one typed ticker: XLM/USD from the configured Hermes feed (#259). */
+  getXlmUsdPrice: () =>
+    request<XlmUsdPrice>(`/prices/${config.xlmUsdHermesFeedId}`, undefined, (body, endpoint) =>
+      parseHermesPrice(body, endpoint),
+    ),
 
   faucet: (address: string) =>
     request<{ funded: boolean; alreadyExists: boolean }>('/markets/faucet', {

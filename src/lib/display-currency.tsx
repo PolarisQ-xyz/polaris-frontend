@@ -28,7 +28,7 @@ export function writeDisplayCurrency(currency: DisplayCurrency, storage?: Pick<S
   }
 }
 
-/** The ticker endpoint's body is untyped; accept only a positive finite `priceCents`. */
+/** Accept only a positive finite `priceCents` from the (typed) XLM/USD ticker. */
 export function parsePriceCents(ticker: unknown): number | null {
   if (typeof ticker !== 'object' || ticker === null) return null;
   const cents = (ticker as { priceCents?: unknown }).priceCents;
@@ -67,17 +67,11 @@ export function DisplayCurrencyProvider({ children }: { children: React.ReactNod
     writeDisplayCurrency(next);
   }, []);
 
-  // Rate source: the price feed of any listed market (every market is XLM/USD).
-  const { data: markets } = useQuery({
-    queryKey: ['markets'],
-    queryFn: api.listMarkets,
-    enabled: currency === 'usd',
-  });
-  const feedId = markets?.[0]?.feedId;
+  // Rate source: the configured XLM/USD Hermes feed (#259).
   const { data: ticker } = useQuery({
-    queryKey: ['display-currency-rate', feedId],
-    queryFn: () => api.getTickerPrice(String(feedId)),
-    enabled: currency === 'usd' && feedId !== undefined,
+    queryKey: ['ticker', 'xlm-usd'],
+    queryFn: api.getXlmUsdPrice,
+    enabled: currency === 'usd',
     refetchInterval: 60_000,
   });
   const xlmUsdCents = parsePriceCents(ticker);

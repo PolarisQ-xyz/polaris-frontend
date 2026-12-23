@@ -9,7 +9,7 @@ vi.mock('@/lib/freighter-wallet', () => ({ callAsWallet: vi.fn() }));
 vi.mock('@/lib/use-next-round', () => ({ useNextRound: () => undefined }));
 vi.mock('@/components/result-reveal', () => ({ ResultReveal: () => null }));
 vi.mock('@/lib/api', () => ({
-  api: { getMarket: vi.fn(), getMarketState: vi.fn(), getFee: vi.fn(), getPosition: vi.fn() },
+  api: { getMarket: vi.fn(), getMarketState: vi.fn(), getFee: vi.fn(), getPosition: vi.fn(), getBalance: vi.fn() },
   messageFromApiError: (err: unknown) => (err as Error).message,
 }));
 
@@ -60,6 +60,29 @@ afterEach(() => {
 });
 
 describe('TradeCard buy', () => {
+  it('renders with a connected wallet and a { balanceStroops } balance that covers the amount (#250)', async () => {
+    setWallet(WALLET);
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '100000000' } as never); // 10 XLM
+    const { container } = await mount();
+    await flush();
+    const buy = byText(container, 'Buy Yes') as HTMLButtonElement;
+    expect(buy).not.toBeNull();
+    expect(buy.disabled).toBe(false);
+    expect(container.textContent).not.toContain('Insufficient balance');
+  });
+
+  it('blocks Buy when the amount is above the stroop balance (#250)', async () => {
+    setWallet(WALLET);
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '50000000' } as never); // 5 XLM < 10 XLM
+    const { container } = await mount();
+    await flush();
+    const buy = byText(container, 'Buy Yes') as HTMLButtonElement;
+    expect(buy.disabled).toBe(true);
+    expect(container.textContent).toMatch(/Insufficient balance \(you have 5(\.0+)? XLM\)/);
+    await click(buy);
+    expect(callAsWallet).not.toHaveBeenCalled();
+  });
+
   it('sends the exact collateral_amount and slippage-floored min_shares_out', async () => {
     setWallet(WALLET);
     const { container } = await mount();
@@ -94,11 +117,37 @@ describe('TradeCard buy', () => {
 });
 
 describe('TradeCard rollover', () => {
-  it('redeems the predecessor, then buys the redeemed amount, in that order', async () => {
-    setWallet(WALLET);
+  const CURRENT = { contractId: 'MKT', feedId: 7, status: 'watching', createdAt: 2_000 };
+  const PREDECESSOR = { contractId: 'OLD', feedId: 7, status: 'settled', createdAt: 1_000 };
+  const withPredecessor = (predecessor: Record<string, unknown>) =>
+    vi.mocked(api.getMarket).mockImplementation(async (id: string) =>
+      (id === 'OLD' ? predecessor : CURRENT) as never,
+    );
+  const oldPositionWins = () =>
     vi.mocked(api.getPosition).mockImplementation(async (id: string) =>
       (id === 'OLD' ? { yes: STAKE.toString(), no: '0' } : { yes: '0', no: '0' }) as never,
     );
+
+  it.each([
+    ['a different feed', { ...PREDECESSOR, feedId: 8 }],
+    ['a newer createdAt', { ...PREDECESSOR, createdAt: 3_000 }],
+    ['a market still open', { ...PREDECESSOR, status: 'watching' }],
+  ])('ignores a crafted rolloverFrom on %s: no redeem, only the buy', async (_why, predecessor) => {
+    setWallet(WALLET);
+    withPredecessor(predecessor);
+    oldPositionWins();
+    const { container } = await mount({ rolloverFromMarketId: 'OLD' });
+    await flush();
+    await click(byText(container, 'Buy Yes'));
+    await flush();
+    expect(vi.mocked(callAsWallet).mock.calls.map((c) => c[2])).toEqual(['buy']);
+    expect(api.getPosition).not.toHaveBeenCalledWith('OLD', expect.anything());
+  });
+
+  it('redeems the predecessor, then buys the redeemed amount, in that order', async () => {
+    setWallet(WALLET);
+    withPredecessor(PREDECESSOR);
+    oldPositionWins();
     const { container } = await mount({ rolloverFromMarketId: 'OLD' });
     await flush();
     await click(byText(container, 'Buy Yes'));
