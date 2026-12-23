@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { centsToUsd, statusLabel } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
+import { useCountdown } from '@/lib/use-countdown';
 import { useWatchlist } from '@/lib/watchlist';
 import { cn } from '@/lib/cn';
 

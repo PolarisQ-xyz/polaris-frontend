@@ -41,7 +41,7 @@ export function Address({
         onClick={copy}
         title={copied ? 'Copied!' : 'Copy full value'}
         aria-label={copied ? 'Copied' : 'Copy full value'}
-        className="text-[var(--faint)] hover:text-[var(--fg)]"
+        className="text-[var(--faint)] hover:text-[var(--ink)]"
       >
         {copied ? '✓' : '⧉'}
       </button>
@@ -51,7 +51,7 @@ export function Address({
         rel="noopener noreferrer"
         title="Open in explorer"
         aria-label="Open in explorer"
-        className="text-[var(--faint)] hover:text-[var(--fg)]"
+        className="text-[var(--faint)] hover:text-[var(--ink)]"
       >
         ↗
       </a>

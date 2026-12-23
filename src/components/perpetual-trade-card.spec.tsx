@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DisplayCurrencyProvider, DISPLAY_CURRENCY_KEY } from '@/lib/display-currency';
 import { PerpetualTradeCard } from './perpetual-trade-card';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { cleanup, click, getButton, queryButton, render, text } from '@/test/render';
@@ -42,6 +43,26 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('PerpetualTradeCard', () => {
+  it('shows estimated USD payouts while keeping the stake input in XLM', async () => {
+    setup('watching');
+    m.queries.markets = [{ feedId: 1 }];
+    m.queries['display-currency-rate'] = { priceCents: 25 };
+    m.queries.walletBalance = { balanceStroops: XLM.toString() };
+    localStorage.setItem(DISPLAY_CURRENCY_KEY, 'usd');
+    try {
+      await render(
+        <DisplayCurrencyProvider>
+          <PerpetualTradeCard perpetualId={ID} />
+        </DisplayCurrencyProvider>,
+      );
+      expect(text()).toContain('You get ≈ $');
+      expect(text()).toContain('you stake 10 XLM');
+      expect(text()).toContain('you have ≈ $0.25');
+    } finally {
+      localStorage.removeItem(DISPLAY_CURRENCY_KEY);
+    }
+  });
+
   it('open: shows the buy form and buys with contractKind "perpetual"', async () => {
     setup('watching');
     await render(<PerpetualTradeCard perpetualId={ID} />);
@@ -59,6 +80,16 @@ describe('PerpetualTradeCard', () => {
       { prediction: 'Yes', collateral_amount: stroops.toString(), min_shares_out: minOut.toString() },
       'perpetual',
     );
+  });
+
+  it('blocks Buy and shows the XLM balance when the amount exceeds { balanceStroops } (#254)', async () => {
+    setup('watching');
+    m.queries.walletBalance = { balanceStroops: (5n * XLM).toString() }; // 5 XLM < default 10 XLM
+    await render(<PerpetualTradeCard perpetualId={ID} />);
+    expect(getButton('Buy Yes').disabled).toBe(true);
+    expect(text()).toMatch(/Insufficient balance \(you have 5(\.0+)? XLM\)/);
+    await click(getButton('Buy Yes'));
+    expect(m.callAsWallet).not.toHaveBeenCalled();
   });
 
   it('terminated with a position: shows 0.5/share copy and redeems with contractKind "perpetual"', async () => {

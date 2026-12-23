@@ -1,13 +1,16 @@
 'use client';
 
+import { useFormatStroops } from '@/lib/display-currency';
+
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, messageFromApiError } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { callAsWallet } from '@/lib/freighter-wallet';
 import { Card, CardBody } from '@/components/ui/card';
+import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/ui/button';
-import { stroopsToXlm, xlmToStroops, shortAddress } from '@/lib/format';
+import { xlmToStroops, shortAddress } from '@/lib/format';
 import { redeemableValue } from '@/lib/portfolio';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
@@ -44,6 +47,7 @@ export function PerpetualTradeCard({
   const queryClient = useQueryClient();
 
   const [side, setSide] = useState<'Yes' | 'No'>('Yes');
+  const formatStroops = useFormatStroops();
   const [amount, setAmount] = useState('10');
   const [busy, setBusy] = useState(false);
   const [txResult, setTxResult] = useState<string | null>(null);
@@ -75,7 +79,7 @@ export function PerpetualTradeCard({
   // Shared balance query — same key as `auth-controls.tsx`, so this reads
   // the already-fetched value instead of issuing a second request.
   const { data: balance } = useQuery({
-    queryKey: ['walletBalance', wallet?.address],
+    queryKey: qk.wallet.balance(wallet?.address),
     queryFn: () => api.getBalance(wallet!.address),
     enabled: !!wallet,
   });
@@ -91,8 +95,8 @@ export function PerpetualTradeCard({
       const estimate = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
       const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
       return {
-        payout: stroopsToXlm((stroops + estimate).toString()),
-        minSharesOut: stroopsToXlm(minSharesOut.toString()),
+        payout: stroops + estimate,
+        minSharesOut,
       };
     } catch {
       return null;
@@ -108,7 +112,7 @@ export function PerpetualTradeCard({
       const stroops = xlmToStroops(amount);
       if (stroops <= 0n) return false;
       const reserve = wallet?.kind === 'freighter' ? xlmToStroops('0.5') : 0n;
-      return stroops + reserve > BigInt(balance);
+      return stroops + reserve > BigInt(balance.balanceStroops);
     } catch {
       return false;
     }
@@ -235,7 +239,7 @@ export function PerpetualTradeCard({
             </div>
             <label className="block text-xs font-medium text-[var(--muted)]">
               Amount (XLM)
-              <input
+              <AmountInput
                 className="mt-1 h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm"
                 value={amount}
                 onChange={(e) => handleAmountChange(e.target.value)}
@@ -246,7 +250,7 @@ export function PerpetualTradeCard({
             <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm">
               {preview ? (
                 <>
-                  You get <span className="font-semibold">{preview.payout} XLM</span> of {side.toUpperCase()}{' '}
+                  You get <span className="font-semibold">{formatStroops(preview.payout)}</span> of {side.toUpperCase()}{' '}
                   <span className="text-[var(--faint)]">(you stake {amount || '0'} XLM)</span>
                 </>
               ) : (
@@ -255,8 +259,8 @@ export function PerpetualTradeCard({
             </div>
 
             {insufficientBalance && balance && (
-              <p className="text-xs text-[var(--danger)]">
-                Insufficient balance (you have {stroopsToXlm(balance)} XLM)
+              <p className="text-xs text-[var(--no)]">
+                Insufficient balance (you have {formatStroops(balance.balanceStroops)})
               </p>
             )}
 
@@ -267,8 +271,8 @@ export function PerpetualTradeCard({
             >
               {busy ? 'Confirming…' : connecting ? 'Connecting…' : 'Buy'}
             </Button>
-            {walletError && <p className="text-xs text-[var(--danger)]">{walletError}</p>}
-            {txError && <p className="text-xs text-[var(--danger)]">{txError}</p>}
+            {walletError && <p className="text-xs text-[var(--no)]">{walletError}</p>}
+            {txError && <p className="text-xs text-[var(--no)]">{txError}</p>}
             {txResult && (
               <p className="text-xs text-[var(--muted)]">
                 Confirmed: <span className="font-mono">{shortAddress(txResult)}</span>
