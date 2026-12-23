@@ -8,7 +8,7 @@ import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { OddsBar } from '@/components/odds-bar';
 import { TradeCard } from '@/components/trade-card';
-import { centsToUsd, statusLabel } from '@/lib/format';
+import { centsToUsd, marketQuestion, statusLabel } from '@/lib/format';
 import { rankMarkets } from '@/lib/rank-markets';
 import { nextFeaturedId, otherRankedCount, resolveFeaturedMarket } from '@/lib/featured-market';
 import { qk } from '@/lib/query-keys';
@@ -108,9 +108,7 @@ export default function HomePage() {
           <div className="mb-3">
             <Badge>{statusLabel(featured.status)}</Badge>
           </div>
-          <h1 className="mb-4 text-3xl font-bold text-balance">
-            Will XLM be ≥ {centsToUsd(featured.strikePriceCents)} by expiry?
-          </h1>
+          <h1 className="mb-4 text-3xl font-bold text-balance">{marketQuestion(featured)}</h1>
 
           <p className="mb-4 text-sm text-[var(--muted)]">
             {ticker ? (

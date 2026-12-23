@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { stroopsToXlm, formatCountdown } from './format';
+import { stroopsToXlm, formatCountdown, marketQuestion } from './format';
+
+describe('marketQuestion', () => {
+  it('formats the strike as the market heading', () => {
+    expect(marketQuestion({ strikePriceCents: '150' })).toBe('Will XLM be ≥ $1.50 by expiry?');
+  });
+});
 
 describe('stroopsToXlm', () => {
   it('formats zero', () => {

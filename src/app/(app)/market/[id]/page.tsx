@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useRef } from 'react';
+import { use } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -11,12 +11,14 @@ import { EmbedCodeButton } from '@/components/embed-code-button';
 import { TradeCard } from '@/components/trade-card';
 import {
   centsToUsd,
+  marketQuestion,
   statusLabel,
   stroopsToXlm,
   isPollableStatus,
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
 import { useCountdown } from '@/lib/use-countdown';
+import { useTradeSheetHeight } from '@/lib/use-trade-sheet-height';
 
 export default function MarketDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -29,21 +31,7 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
   // sheet's actual height instead of a hardcoded value. The sheet grows with
   // error messages, rollover notes, result reveal + redeem, and the email
   // form, so a fixed padding would hide content behind it.
-  const sheetRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = sheetRef.current;
-    if (!el) return;
-    const update = () => {
-      document.documentElement.style.setProperty('--trade-sheet-height', `${el.offsetHeight}px`);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      document.documentElement.style.removeProperty('--trade-sheet-height');
-    };
-  }, []);
+  const sheetRef = useTradeSheetHeight();
 
   const { data: market } = useQuery({
     queryKey: qk.market.detail(id),
@@ -115,17 +103,14 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
 
   return (
     <div
-      className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:pb-0"
-      style={{ paddingBottom: 'calc(var(--trade-sheet-height, 14rem) + 1rem)' }}
+      className="grid grid-cols-1 gap-6 pb-[calc(var(--trade-sheet-height,14rem)_+_1rem)] lg:grid-cols-3 lg:pb-0"
     >
       <div className="lg:col-span-2">
         <div className="mb-4 flex items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-[var(--faint)]">XLM/USD</span>
           <Badge>{statusLabel(market.status)}</Badge>
         </div>
-        <h1 className="mb-3 text-2xl font-bold">
-          Will XLM be ≥ {centsToUsd(market.strikePriceCents)} by expiry?
-        </h1>
+        <h1 className="mb-3 text-2xl font-bold">{marketQuestion(market)}</h1>
 
         <div className="mb-4 text-sm text-[var(--muted)]">
           {nowCents != null ? (

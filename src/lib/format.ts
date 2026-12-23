@@ -44,6 +44,10 @@ export function centsToUsd(cents: string | bigint): string {
   return `$${whole.toString()}.${frac}`;
 }
 
+export function marketQuestion(market: { strikePriceCents: string | bigint }): string {
+  return `Will XLM be ≥ ${centsToUsd(market.strikePriceCents)} by expiry?`;
+}
+
 export type DisplayCurrency = 'stroops' | 'xlm' | 'usd';
 
 export const DISPLAY_CURRENCIES: readonly DisplayCurrency[] = ['stroops', 'xlm', 'usd'];

@@ -68,6 +68,7 @@ describe('EmbedMarketPage', () => {
     m.queries = openQueries();
     await renderPage();
     expect(text()).toContain('XLM ≥');
+    expect(document.querySelector('h1')?.textContent).toBe('Will XLM be ≥ $0.15 by expiry?');
     expect(getButton('Buy Yes')).toBeTruthy();
   });
 

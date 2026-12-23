@@ -54,3 +54,13 @@ export function explorerTxUrl(hash: string): string {
   const network = networkNameFromPassphrase(config.stellarNetworkPassphrase);
   return `https://stellar.expert/explorer/${network}/tx/${hash}`;
 }
+
+export function explorerContractUrl(id: string): string {
+  const network = networkNameFromPassphrase(config.stellarNetworkPassphrase);
+  return `https://stellar.expert/explorer/${network}/contract/${id}`;
+}
+
+export function explorerAccountUrl(addr: string): string {
+  const network = networkNameFromPassphrase(config.stellarNetworkPassphrase);
+  return `https://stellar.expert/explorer/${network}/account/${addr}`;
+}

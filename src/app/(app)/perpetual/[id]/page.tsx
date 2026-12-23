@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useRef } from 'react';
+import { use } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Card, CardBody } from '@/components/ui/card';
@@ -9,10 +9,11 @@ import { OddsBar } from '@/components/odds-bar';
 import { PerpetualTradeCard } from '@/components/perpetual-trade-card';
 import { stroopsToXlm, statusLabel, centsToUsd } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
+import { useTradeSheetHeight } from '@/lib/use-trade-sheet-height';
 
 export default function PerpetualDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useTradeSheetHeight();
 
   const { data: perpetual } = useQuery({
     queryKey: qk.perpetual.detail(id),
@@ -40,23 +41,6 @@ export default function PerpetualDetailPage({ params }: { params: Promise<{ id: 
     refetchOnWindowFocus: true,
   });
 
-  // Measure the fixed bottom trade sheet so page padding tracks its real height
-  // instead of a hardcoded pb-56 (which hides content when the sheet grows).
-  useEffect(() => {
-    const el = sheetRef.current;
-    if (!el) return;
-    const update = () => {
-      document.documentElement.style.setProperty('--trade-sheet-height', `${el.offsetHeight}px`);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      document.documentElement.style.removeProperty('--trade-sheet-height');
-    };
-  }, []);
-
   if (!perpetual) {
     return <p className="text-sm text-[var(--muted)]">Loading…</p>;
   }
@@ -69,8 +53,7 @@ export default function PerpetualDetailPage({ params }: { params: Promise<{ id: 
 
   return (
     <div
-      className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:pb-0"
-      style={{ paddingBottom: 'calc(var(--trade-sheet-height, 14rem) + 1rem)' }}
+      className="grid grid-cols-1 gap-6 pb-[calc(var(--trade-sheet-height,14rem)_+_1rem)] lg:grid-cols-3 lg:pb-0"
     >
       <div className="lg:col-span-2">
         <div className="mb-4 flex items-center gap-2">
