@@ -19,10 +19,21 @@ import type { NextConfig } from 'next';
 // deployments.
 //
 // Rollout: ship as Content-Security-Policy-Report-Only first (CSP_REPORT_ONLY
-// env flag, default on), verify via `curl -I` on a preview deploy that normal
-// flows produce no violations, then flip CSP_REPORT_ONLY=0 to enforce.
+// env flag, default on). Review reports from a preview deploy before enforcing.
 
 const CSP_REPORT_ONLY = process.env.CSP_REPORT_ONLY !== '0';
+
+function reportEndpoint(value: string | undefined) {
+  const uri = value?.trim();
+  if (!uri) return null;
+  const url = new URL(uri);
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash || /[;,"\\\s]/.test(uri)) {
+    throw new Error('CSP_REPORT_URI must be an HTTPS collector URL without credentials or fragments');
+  }
+  return url.href;
+}
+
+const collector = reportEndpoint(process.env.CSP_REPORT_URI);
 
 function toOrigin(url: string | undefined): string | null {
   if (!url) return null;
@@ -79,11 +90,13 @@ function buildCsp(frameAncestors: string): string {
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     'upgrade-insecure-requests',
+    ...(collector ? [`report-uri ${collector}`, 'report-to csp'] : []),
   ].join('; ');
 }
 
 // Baseline security headers applied to every route.
 const baselineHeaders = [
+  ...(collector ? [{ key: 'Reporting-Endpoints', value: `csp="${collector}"` }] : []),
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   {

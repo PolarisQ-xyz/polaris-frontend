@@ -36,6 +36,14 @@ export const config = {
   stellarRpcUrl: process.env.NEXT_PUBLIC_STELLAR_RPC_URL ?? 'https://soroban-testnet.stellar.org',
   stellarNetworkPassphrase:
     process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ?? 'Test SDF Network ; September 2015',
+  /**
+   * Pyth Hermes feed id (32-byte hex) for XLM/USD, read through the oracle's
+   * `/prices/:id` proxy (#259). Not the Lazer integer `feedId` stored on
+   * markets. Public, so a default is safe in every environment.
+   */
+  xlmUsdHermesFeedId:
+    process.env.NEXT_PUBLIC_XLM_USD_HERMES_FEED_ID ??
+    '0xb7a8eba68a997cd0210c2e1e4ee811ad2d174b3611c22d9ebf16f4cb7e9ba850',
 };
 
 // Shared passphrase→network-name mapping. Used both by the wrong-network
@@ -48,6 +56,19 @@ const NETWORK_NAMES: Record<string, string> = {
 
 export function networkNameFromPassphrase(passphrase: string): string {
   return NETWORK_NAMES[passphrase] ?? 'testnet';
+}
+
+// Human-readable display names for known passphrases, used in user-facing
+// messages (e.g. the Freighter wrong-network error). Falls back to the raw
+// passphrase for unknown values so the message never lies about the target.
+const NETWORK_DISPLAY_NAMES: Record<string, string> = {
+  'Public Global Stellar Network ; September 2015': 'Mainnet',
+  'Test SDF Network ; September 2015': 'Testnet',
+  'Test SDF Future Network ; October 2022': 'Futurenet',
+};
+
+export function networkDisplayNameFromPassphrase(passphrase: string): string {
+  return NETWORK_DISPLAY_NAMES[passphrase] ?? passphrase;
 }
 
 export function explorerTxUrl(hash: string): string {
