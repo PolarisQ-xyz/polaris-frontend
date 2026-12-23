@@ -19,6 +19,7 @@ vi.mock('./api', () => ({
 }));
 
 import { connectFreighter, getConnectedAddress, isFreighterAvailable } from './freighter-wallet';
+import { UserCancelledError } from './freighter-wallet';
 import { api } from './api';
 import { WalletProvider, useWallet } from './wallet-provider';
 
@@ -63,11 +64,40 @@ describe('WalletProvider restore precedence', () => {
     expect(ctx.wallet).toBeNull();
     expect(ctx.freighterAvailable).toBe(true);
   });
+
+  it('restores the email session when getConnectedAddress rejects, without unhandled rejections', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      vi.mocked(getConnectedAddress).mockRejectedValue(new Error('extension messaging error'));
+      vi.mocked(api.getEmailSession).mockResolvedValue({ address: 'GEMAIL' } as never);
+      await mount();
+      await flush();
+      expect(ctx.wallet).toEqual({ kind: 'email', address: 'GEMAIL' });
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('sets freighterAvailable to false when isFreighterAvailable rejects, without unhandled rejections', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      vi.mocked(isFreighterAvailable).mockRejectedValue(new Error('extension disabled'));
+      await mount();
+      await flush();
+      expect(ctx.freighterAvailable).toBe(false);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
 });
 
 describe('WalletProvider actions', () => {
   it('connectWallet error sets `error` and returns null', async () => {
-    vi.mocked(connectFreighter).mockRejectedValue(new Error('User declined'));
+    vi.mocked(connectFreighter).mockRejectedValue(new Error('Wrong network'));
     await mount();
     await flush();
     let result: unknown;
@@ -75,9 +105,36 @@ describe('WalletProvider actions', () => {
       result = await ctx.connectWallet();
     });
     expect(result).toBeNull();
-    expect(ctx.error).toBe('User declined');
+    expect(ctx.error).toBe('Wrong network');
     expect(ctx.connecting).toBe(false);
     expect(ctx.wallet).toBeNull();
+  });
+
+  it('connectWallet returns null and leaves `error` null when the user declines', async () => {
+    vi.mocked(connectFreighter).mockRejectedValue(new UserCancelledError('Cancelled.'));
+    await mount();
+    await flush();
+    let result: unknown;
+    await act(async () => {
+      result = await ctx.connectWallet();
+    });
+    expect(result).toBeNull();
+    expect(ctx.error).toBeNull();
+    expect(ctx.connecting).toBe(false);
+    expect(ctx.wallet).toBeNull();
+  });
+
+  it('connectWallet still sets `error` when Freighter is not installed', async () => {
+    vi.mocked(connectFreighter).mockRejectedValue(new Error('Freighter is not installed'));
+    await mount();
+    await flush();
+    let result: unknown;
+    await act(async () => {
+      result = await ctx.connectWallet();
+    });
+    expect(result).toBeNull();
+    expect(ctx.error).toBe('Freighter is not installed');
+    expect(ctx.connecting).toBe(false);
   });
 
   it('verifyEmailCode success sets the email wallet and resets the step', async () => {
@@ -112,5 +169,28 @@ describe('WalletProvider actions', () => {
     expect(ctx.wallet).toBeNull();
     expect(ctx.emailStep).toBe('idle');
     expect(ctx.error).toBeNull();
+  });
+
+  it('stays signed out after an email logout and reload even when Freighter is authorized', async () => {
+    vi.mocked(api.verifyEmailCode).mockResolvedValue({ address: 'GEMAIL' } as never);
+    await mount();
+    await flush();
+    await act(async () => {
+      await ctx.verifyEmailCode('a@b.co', '123456');
+    });
+    expect(ctx.wallet).toEqual({ kind: 'email', address: 'GEMAIL' });
+
+    await act(async () => ctx.logout());
+    expect(api.emailLogout).toHaveBeenCalled();
+    expect(ctx.wallet).toBeNull();
+
+    cleanup();
+    vi.mocked(getConnectedAddress).mockResolvedValue('GFREIGHTER' as never);
+    vi.mocked(api.getEmailSession).mockResolvedValue({ address: 'GEMAIL' } as never);
+    await mount();
+    await flush();
+    expect(ctx.wallet).toBeNull();
+    expect(getConnectedAddress).not.toHaveBeenCalled();
+    expect(api.getEmailSession).not.toHaveBeenCalled();
   });
 });

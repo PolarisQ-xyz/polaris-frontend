@@ -217,34 +217,85 @@ export interface OnChainMarket {
   initialLiquidity: string;
 }
 
-/**
- * Shared query options for live market data (price, pool state, fees, positions).
- *
- * These queries opt into `refetchOnWindowFocus` so that returning to the tab
- * immediately refreshes stale reserves/odds instead of waiting for the next
- * poll. React Query still respects `staleTime`, so a focus event only triggers
- * a refetch when the cached data is actually stale — no refetch storm.
- */
-export const liveMarketQueryOptions = {
-  refetchOnWindowFocus: true,
-} as const;
+export interface WatchedPerpetual {
+  contractId: string;
+  feedId: number;
+  status: 'watching' | 'terminating' | 'terminated' | 'pending';
+  lastError?: string;
+  lastPriceCents?: string;
+  lastPriceAt?: number;
+  terminateTxHash?: string;
+  createdAt: number;
+  updatedAt: number;
+}
 
-/**
- * Shared query options for admin and list queries, which should not refetch
- * on window focus.
- */
-export const staticQueryOptions = {
-  refetchOnWindowFocus: false,
-} as const;
+export interface OnChainPerpetual {
+  admin: string;
+  collateral: string;
+  feedId: number;
+  baseFeeBps: number;
+  minFeeBps: number;
+  treasury: string;
+  status: 'Open' | 'Terminated';
+  poolYes: string;
+  poolNo: string;
+  totalSupply: string;
+  lastPriceCents: string;
+  lastPriceAt: string;
+}
 
-export function createQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        refetchOnWindowFocus: false,
-      },
-    },
-  });
+export interface AdminOverview {
+  marketsByStatus: Record<string, number>;
+  perpetualsByStatus: Record<string, number>;
+  totalMarkets: number;
+  totalPerpetuals: number;
+  totalVolumeCents?: string;
+  totalFeesCents?: string;
+}
+
+export interface AdminFeeRevenue {
+  totalFeesCents: string;
+  feesByMarket?: Array<{ contractId: string; feesCents: string }>;
+  feesByPerpetual?: Array<{ contractId: string; feesCents: string }>;
+}
+
+export interface AdminTreasury {
+  treasuryAddress: string;
+  balanceStroops: string;
+  recentWithdrawals: Array<{
+    id: string;
+    amountStroops: string;
+    destination: string;
+    txHash?: string;
+    createdAt: number;
+  }>;
+}
+
+export interface AdminWallets {
+  wallets: Array<{
+    address: string;
+    balanceStroops: string;
+    kind?: 'freighter' | 'email';
+    createdAt?: number;
+  }>;
+}
+
+export interface AdminNetwork {
+  network: string;
+  rpcUrl: string;
+  horizonUrl?: string;
+  latestLedger?: number;
+}
+
+export interface SettlementCheck {
+  id: string;
+  market_contract_id: string;
+  created_at: number;
+  outcome: 'ok' | 'skipped' | 'failed';
+  reason?: string;
+  lazer_price_cents?: string;
+  hermes_price_cents?: string;
+  divergence_bps?: number;
 }
 
 export const api = {

@@ -32,6 +32,7 @@ describe('stroopsToXlm', () => {
 
   it('formats small negative amounts', () => {
     expect(stroopsToXlm(-1n)).toBe('0.00');
+    expect(stroopsToXlm(-12_345_678n)).toBe('-1.23');
   });
 
   it('respects fractionDigits for negative amounts', () => {

@@ -12,17 +12,15 @@ import { qk } from '@/lib/query-keys';
 /** Backend rate-limits OTP requests; keep the resend link disabled for this long after each successful send so the user isn't just bouncing off that limit. */
 const RESEND_COOLDOWN_SECS = 30;
 
-const inputClass =
-  'h-8 rounded-md border border-[var(--line)] bg-transparent px-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]';
-const linkClass = 'text-[11px] text-[var(--muted)] underline-offset-2 hover:underline';
-
 /**
- * Header sign-in control. Every auth state (wallet, Freighter availability,
- * the email step and its busy flag) lives in `WalletProvider`; this
- * component only keeps what's local to the form: the typed email and code,
- * whether the email form is showing, and the resend cooldown.
+ * Header / embed sign-in control. Every auth state (wallet, Freighter
+ * availability, the email step and its busy flag) lives in `WalletProvider`;
+ * this component only keeps what's local to the form: the typed email and
+ * code, whether the email form is showing, and the resend cooldown.
+ * Shared between the header and the embed widget — only sizing differs, via
+ * `compact`. `initialEmail` opens the email form by default (embed).
  */
-export function AuthControls({ compact = false }: { compact?: boolean }) {
+export function AuthControls({ compact = false, initialEmail = false }: { compact?: boolean; initialEmail?: boolean }) {
   const formatStroops = useFormatStroops();
   const {
     wallet,
@@ -38,20 +36,47 @@ export function AuthControls({ compact = false }: { compact?: boolean }) {
     logout,
   } = useWallet();
 
-  const [showEmail, setShowEmail] = useState(false);
+  const [showEmail, setShowEmail] = useState(initialEmail);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [cooldown, setCooldown] = useState(0);
   const [firstTimeIntent, setFirstTimeIntent] = useState(false);
   const cooldownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Focus is only moved when the email form appears as a result of a user
+  // click ("or use email"), never when it renders by default (e.g. no
+  // Freighter available). Auto-focusing on load would steal focus and can
+  // scroll the host page when this renders inside the `/embed/[id]` iframe
+  // (WCAG 3.2.1). `focusOnMount` is captured at click time so the effect
+  // below only fires for that intentional transition.
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const codeInputRef = useRef<HTMLInputElement>(null);
+  const [focusOnMount, setFocusOnMount] = useState(false);
+
   const btnSize = compact ? 'sm' : 'md';
+  const linkClass = `${compact ? 'text-[10px]' : 'text-[11px]'} text-[var(--muted)] underline underline-offset-2 hover:text-[var(--ink)]`;
+  const inputClass =
+    'h-8 rounded-md border border-[var(--line)] bg-transparent px-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]';
+
+  useEffect(() => {
+    if (!focusOnMount) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFocusOnMount(false);
+    if (emailStep === 'code-sent') {
+      codeInputRef.current?.focus();
+    } else {
+      emailInputRef.current?.focus();
+    }
+  }, [focusOnMount, emailStep]);
 
   // `?new=1` (from the landing CTA) highlights Connect once, then is removed
-  // from the URL so a reload or shared link doesn't keep the nudge.
+  // from the URL so a reload or shared link doesn't keep the nudge. Set in an
+  // effect (not a lazy initializer) to avoid a hydration mismatch: the server
+  // render can't know the query string.
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get('new') !== '1') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setFirstTimeIntent(true);
     url.searchParams.delete('new');
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
@@ -130,7 +155,7 @@ export function AuthControls({ compact = false }: { compact?: boolean }) {
         </p>
         <div className="flex items-center gap-2">
           <input
-            autoFocus
+            ref={codeInputRef}
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -138,6 +163,7 @@ export function AuthControls({ compact = false }: { compact?: boolean }) {
             disabled={emailBusy}
             className={`${inputClass} w-28 font-mono tracking-widest disabled:opacity-60`}
             placeholder="6-digit code"
+            aria-label="6-digit verification code"
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
           />
@@ -175,12 +201,13 @@ export function AuthControls({ compact = false }: { compact?: boolean }) {
       >
         <div className="flex items-center gap-2">
           <input
-            autoFocus
+            ref={emailInputRef}
             type="email"
             autoComplete="email"
             disabled={emailBusy}
             className={`${inputClass} w-36 disabled:opacity-60`}
             placeholder="you@email.com"
+            aria-label="Email address"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -209,7 +236,11 @@ export function AuthControls({ compact = false }: { compact?: boolean }) {
         type="button"
         onClick={() => void connectWallet()}
         disabled={connecting}
-        className={firstTimeIntent && !connecting ? 'animate-pulse' : undefined}
+        className={
+          firstTimeIntent && !connecting
+            ? 'motion-safe:animate-pulse ring-2 ring-[var(--accent)] ring-offset-2'
+            : undefined
+        }
       >
         {connecting ? (
           'Confirm in Freighter…'
@@ -228,7 +259,14 @@ export function AuthControls({ compact = false }: { compact?: boolean }) {
           Connects Freighter — sign every trade yourself, no custodial account.
         </p>
       )}
-      <button type="button" onClick={() => setShowEmail(true)} className={linkClass}>
+      <button
+        type="button"
+        onClick={() => {
+          setFocusOnMount(true);
+          setShowEmail(true);
+        }}
+        className={linkClass}
+      >
         or use email
       </button>
     </div>
