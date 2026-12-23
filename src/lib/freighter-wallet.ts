@@ -66,6 +66,24 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 const CONNECT_TIMEOUT_MS = 45_000;
 const SIGN_TIMEOUT_MS = 90_000;
 
+/**
+ * Known Stellar network passphrases mapped to their human-readable display
+ * names. The expected network comes from `config.stellarNetworkPassphrase`,
+ * which can be mainnet or futurenet as well as testnet — so the wrong-network
+ * error must name whatever network this app is actually configured for, not a
+ * hardcoded "Testnet". Unknown passphrases fall back to the raw value.
+ */
+const NETWORK_DISPLAY_NAMES: Record<string, string> = {
+  'Test SDF Network ; September 2015': 'Testnet',
+  'Public Global Stellar Network ; September 2015': 'Mainnet',
+  'Test SDF Future Network ; October 2022': 'Futurenet',
+};
+
+/** Maps a network passphrase to a display name, falling back to the raw passphrase for unknown networks. */
+export function networkDisplayName(passphrase: string): string {
+  return NETWORK_DISPLAY_NAMES[passphrase] ?? passphrase;
+}
+
 /** `false` only when the Freighter extension itself isn't installed — distinct from "installed but not yet authorized," which `connectFreighter` handles via its own prompt. */
 export async function isFreighterAvailable(): Promise<boolean> {
   const { isConnected, error } = await Freighter.isConnected();
@@ -116,8 +134,9 @@ export async function connectFreighter(): Promise<string> {
     throw new Error(netError.message);
   }
   if (networkPassphrase !== config.stellarNetworkPassphrase) {
+    const expected = networkDisplayName(config.stellarNetworkPassphrase);
     throw new Error(
-      `Freighter is set to the wrong network. Switch it to Testnet (currently: ${networkPassphrase}) and try again.`,
+      `Freighter is set to the wrong network. Switch it to ${expected} (currently: ${networkPassphrase}) and try again.`,
     );
   }
 
@@ -174,17 +193,18 @@ async function getContractSpec(
 /**
  * Runs a market/perpetual contract call authorized by the stored wallet.
  *
- * - `'freighter'`: builds, simulates, and signs the transaction directly
- *   against Soroban RPC — the contract's real interface is fetched from the
- *   network once per WASM hash and cached (no bundled wasm/spec needed),
- *   and Freighter's own `signTransaction` plugs in as the client's signer
- *   as-is (the SDK's `Signer` type is documented to match it exactly). No
- *   backend relay, no sponsored fee — the connected wallet pays its own,
- *   same as any other Soroban dapp.
- * - `'email'`: unchanged — a single call to `/auth/email/trade`, which
- *   signs with the session's server-held custodial key (see
- *   `EmailAuthService`) via the same WebAuthn-shaped smart-wallet
- *   `__check_auth` the (now-removed) passkey path used.
+ * - `'freighter'`: builds, simulates, and signs the transaction client-side
+ *   with Freighter and submits it directly to Soroban RPC; the connected
+ *   wallet pays its own fee.
+ * - `'email'`: a single call to `/auth/email/trade`, which signs with the
+ *   session's server-held custodial key.
+ *
+ * Returns the transaction hash so callers can render a "Confirmed — ref …"
+ * reference. A missing hash is treated as a hard error rather than an empty string: if
+ * neither response shape carries a hash (SDK version drift, an unexpected
+ * send path), the UI would otherwise claim "Confirmed" with a blank ref and
+ * no way to look the transaction up. Throwing forces the caller to surface a
+ * real failure instead of a false success.
  */
 export async function callAsWallet(
   wallet: StoredWallet,
@@ -194,16 +214,16 @@ export async function callAsWallet(
   contractKind?: 'market' | 'perpetual',
 ): Promise<{ txHash: string }> {
   if (wallet.kind === 'email') {
-    return api.post<{ txHash: string }>('/auth/email/trade', {
+    return api.emailTrade({
       contractId,
-      functionName,
+      function: functionName,
       args,
       contractKind,
     });
   }
 
-  const { contract, rpc, TransactionBuilder, Networks } = await import('@stellar/stellar-sdk');
-  const rpcUrl = config.sorobanRpcUrl;
+  const { contract } = await import('@stellar/stellar-sdk');
+  const rpcUrl = config.stellarRpcUrl;
   const networkPassphrase = config.stellarNetworkPassphrase;
   const spec = await getContractSpec(contractId, rpcUrl, networkPassphrase);
   const client = new contract.Client(spec, {
@@ -245,5 +265,12 @@ export async function callAsWallet(
 
   const assembled = await tradeContract[functionName](wireArgs);
   const sent = await assembled.signAndSend();
-  return { txHash: sent.sendTransactionResponse?.hash ?? '' };
+  if (sent.getTransactionResponse?.status !== 'SUCCESS') {
+    throw new Error('The transaction was not confirmed on-chain.');
+  }
+  const txHash = sent.getTransactionResponse.txHash;
+  if (!txHash) {
+    throw new Error('Transaction was sent but no hash was returned — check your wallet history.');
+  }
+  return { txHash };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DisplayCurrencyProvider, DISPLAY_CURRENCY_KEY } from '@/lib/display-currency';
 import { PerpetualTradeCard } from './perpetual-trade-card';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { cleanup, click, getButton, queryButton, render, text } from '@/test/render';
@@ -42,6 +43,26 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('PerpetualTradeCard', () => {
+  it('shows estimated USD payouts while keeping the stake input in XLM', async () => {
+    setup('watching');
+    m.queries.markets = [{ feedId: 1 }];
+    m.queries['display-currency-rate'] = { priceCents: 25 };
+    m.queries.walletBalance = { balanceStroops: XLM.toString() };
+    localStorage.setItem(DISPLAY_CURRENCY_KEY, 'usd');
+    try {
+      await render(
+        <DisplayCurrencyProvider>
+          <PerpetualTradeCard perpetualId={ID} />
+        </DisplayCurrencyProvider>,
+      );
+      expect(text()).toContain('You get ≈ $');
+      expect(text()).toContain('you stake 10 XLM');
+      expect(text()).toContain('you have ≈ $0.25');
+    } finally {
+      localStorage.removeItem(DISPLAY_CURRENCY_KEY);
+    }
+  });
+
   it('open: shows the buy form and buys with contractKind "perpetual"', async () => {
     setup('watching');
     await render(<PerpetualTradeCard perpetualId={ID} />);

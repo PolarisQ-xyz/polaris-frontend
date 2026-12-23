@@ -93,7 +93,7 @@ export default function AdminMarketsPage() {
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visibleMarkets.map((market) => (
-            <li key={market.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <li key={market.id} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="text-sm font-semibold">{market.question}</h2>
                 <Badge tone={market.lastError ? 'no' : market.status === 'pending' ? 'warn' : 'neutral'}>
