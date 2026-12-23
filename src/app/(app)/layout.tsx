@@ -14,6 +14,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const portfolio = usePortfolioValue();
   const pathname = usePathname();
   const formatStroops = useFormatStroops();
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+
+  useEffect(() => {
+    const savedTheme = document.documentElement.getAttribute('data-theme');
+    setTheme(
+      savedTheme === 'dark' || savedTheme === 'light'
+        ? savedTheme
+        : window.matchMedia('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light',
+    );
+  }, []);
+
+  const toggleTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    try {
+      window.localStorage.setItem('theme', nextTheme);
+    } catch {
+      // The theme still applies for this session.
+    }
+  };
 
   return (
     <div className="min-h-screen">
@@ -74,7 +97,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 className="rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold hover:opacity-80"
               >
                 {portfolio.incomplete ? '≥ ' : ''}
-                {stroopsToXlm(portfolio.total)} XLM in play
+                {formatStroops(portfolio.total)} in play
               </Link>
             )}
             <button
