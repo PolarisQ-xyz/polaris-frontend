@@ -1,10 +1,11 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, messageFromApiError } from '@/lib/api';
 import { useAdminKey } from '@/lib/admin-key-provider';
 import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { formatDateTime, shortAddress } from '@/lib/format';
 import type { SettlementCheck } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
@@ -13,7 +14,7 @@ const OUTCOME_TONE = { ok: 'yes', skipped: 'neutral', failed: 'no' } as const;
 
 export default function AdminSettlementChecksPage() {
   const { adminKey } = useAdminKey();
-  const { data, isLoading } = useQuery({
+  const { data, error, isLoading, refetch } = useQuery({
     queryKey: qk.admin.settlementChecks(adminKey),
     queryFn: () => api.getAdminSettlementChecks(adminKey),
     refetchInterval: 30_000,
@@ -27,7 +28,14 @@ export default function AdminSettlementChecksPage() {
         — not just the failures.
       </p>
 
-      {isLoading ? (
+      {error && !data && !isLoading ? (
+        <div role="alert" className="space-y-3">
+          <p className="text-sm text-[var(--no)] break-all">{messageFromApiError(error)}</p>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : isLoading ? (
         <p className="text-sm text-[var(--muted)]">Loading…</p>
       ) : !data || data.checks.length === 0 ? (
         <Card>

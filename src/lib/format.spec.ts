@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   stroopsToXlm,
   formatXlm,
@@ -11,17 +11,42 @@ import {
   shortAddress,
   statusLabel,
   isPollableStatus,
+  marketQuestion,
 } from './format';
 
+describe('marketQuestion', () => {
+  it('formats the strike as the market heading', () => {
+    expect(marketQuestion({ strikePriceCents: '150' })).toBe('Will XLM be ≥ $1.50 by expiry?');
+  });
+});
+
 describe('stroopsToXlm', () => {
-  it('formats whole and fractional amounts', () => {
+  it('formats zero, whole and fractional amounts', () => {
+    expect(stroopsToXlm(0n)).toBe('0.00');
     expect(stroopsToXlm('10000000')).toBe('1.00');
     expect(stroopsToXlm('12345678')).toBe('1.23');
-    expect(stroopsToXlm(0n)).toBe('0.00');
+  });
+
+  it('pads small fractions', () => {
+    expect(stroopsToXlm(1n)).toBe('0.00');
+  });
+
+  it('respects fractionDigits', () => {
+    expect(stroopsToXlm(12_345_678n, 4)).toBe('1.2345');
+    expect(stroopsToXlm(-12_345_678n, 4)).toBe('-1.2345');
   });
 
   it('supports negative amounts', () => {
+    expect(stroopsToXlm(-10_000_000n)).toBe('-1.00');
     expect(stroopsToXlm(-12_345_678n)).toBe('-1.23');
+  });
+
+  it('prints a tiny negative that rounds to zero as 0.00', () => {
+    expect(stroopsToXlm(-1n)).toBe('0.00');
+  });
+
+  it('does not group thousands (round-trip safe)', () => {
+    expect(stroopsToXlm('12345675000000')).toBe('1234567.50');
   });
 });
 
@@ -30,13 +55,14 @@ describe('formatXlm', () => {
     expect(formatXlm('12345675000000')).toBe('1,234,567.50 XLM');
   });
 
-  it('keeps exact fractional digits', () => {
+  it('keeps fractional digits', () => {
     expect(formatXlm('10000000')).toBe('1.00 XLM');
     expect(formatXlm('12345678')).toBe('1.23 XLM');
   });
 
   it('supports negative amounts', () => {
     expect(formatXlm(-12_345_678n)).toBe('-1.23 XLM');
+    expect(formatXlm(-12345675000000n)).toBe('-1,234,567.50 XLM');
   });
 });
 
@@ -60,10 +86,8 @@ describe('xlmToStroops', () => {
 describe('centsToUsd', () => {
   it('formats cents as dollars', () => {
     expect(centsToUsd(1234)).toBe('$12.34');
+    expect(centsToUsd('1234')).toBe('$12.34');
     expect(centsToUsd(5)).toBe('$0.05');
-  });
-
-  it('formats zero', () => {
     expect(centsToUsd(0n)).toBe('$0.00');
   });
 
@@ -76,6 +100,7 @@ describe('centsToUsd', () => {
 describe('formatUsd', () => {
   it('groups thousands in the integer part', () => {
     expect(formatUsd(123450)).toBe('$1,234.50');
+    expect(formatUsd(-123450)).toBe('-$1,234.50');
   });
 });
 
@@ -96,36 +121,31 @@ describe('formatStroops', () => {
 });
 
 describe('formatCountdown', () => {
-  const NOW_MS = 1_700_000_000_000;
-  const NOW_SECS = Math.floor(NOW_MS / 1000);
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW_MS);
+  it('returns expired for zero or negative remaining time', () => {
+    expect(formatCountdown(0)).toBe('expired');
+    expect(formatCountdown(-1)).toBe('expired');
+    expect(formatCountdown(-60_000)).toBe('expired');
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
+  it('renders seconds for the final sub-minute', () => {
+    expect(formatCountdown(1_000)).toBe('1s');
+    expect(formatCountdown(42_000)).toBe('42s');
+    expect(formatCountdown(59_000)).toBe('59s');
   });
 
-  it('formats sub-minute durations', () => {
-    expect(formatCountdown(NOW_SECS + 1)).toBe('1s');
-    expect(formatCountdown(NOW_SECS + 59)).toBe('59s');
+  it('renders minutes for durations of 60s or more', () => {
+    expect(formatCountdown(60_000)).toBe('1m');
+    expect(formatCountdown(90_000)).toBe('1m');
+    expect(formatCountdown(59 * 60_000)).toBe('59m');
   });
 
-  it('formats minutes', () => {
-    expect(formatCountdown(NOW_SECS + 60)).toBe('1m');
-    expect(formatCountdown(NOW_SECS + 59 * 60)).toBe('59m');
+  it('renders hours and minutes for durations of an hour or more', () => {
+    expect(formatCountdown(60 * 60_000)).toBe('1h 0m');
+    expect(formatCountdown(90 * 60_000)).toBe('1h 30m');
   });
 
-  it('formats hours and days', () => {
-    expect(formatCountdown(NOW_SECS + 60 * 60)).toBe('1h 0m');
-    expect(formatCountdown(NOW_SECS + 24 * 60 * 60)).toBe('1d 0h');
-  });
-
-  it('returns expired at the exact expiry boundary', () => {
-    expect(formatCountdown(NOW_SECS)).toBe('expired');
-    expect(formatCountdown(NOW_SECS - 1)).toBe('expired');
+  it('renders days and hours', () => {
+    expect(formatCountdown(24 * 60 * 60_000)).toBe('1d 0h');
   });
 });
 

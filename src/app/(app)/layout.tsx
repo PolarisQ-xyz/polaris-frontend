@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useTheme } from '@/lib/use-theme';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useWallet } from '@/lib/wallet-provider';
@@ -9,10 +9,19 @@ import { AuthControls } from '@/components/auth-controls';
 import { useFormatStroops } from '@/lib/display-currency';
 import { LogoMark } from '@/components/logo-mark';
 
+const sections = [
+  { href: '/markets', label: 'Markets', paths: ['/', '/market', '/markets'] },
+  { href: '/perpetuals', label: 'Perpetuals', paths: ['/perpetual', '/perpetuals'] },
+  { href: '/bets', label: 'Portfolio', paths: ['/bets'] },
+  { href: '/docs', label: 'Docs', paths: ['/docs'] },
+  { href: '/settings', label: 'Settings', paths: ['/settings'] },
+];
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { wallet, error } = useWallet();
   const portfolio = usePortfolioValue();
   const pathname = usePathname();
+  const { theme, toggleTheme } = useTheme();
   const formatStroops = useFormatStroops();
 
   return (
@@ -29,42 +38,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <LogoMark size="sm" />
             Polaris
           </Link>
-          <nav className="order-3 flex w-full basis-full items-center justify-center gap-4 text-sm text-[var(--ink-soft)] sm:order-none sm:w-auto sm:basis-auto sm:justify-start">
-            <Link
-              href="/"
-              aria-current={pathname === '/' ? 'page' : undefined}
-              className="hover:text-[var(--ink)]"
-            >
-              Markets
-            </Link>
-            <Link
-              href="/perpetuals"
-              aria-current={pathname === '/perpetuals' ? 'page' : undefined}
-              className="hover:text-[var(--ink)]"
-            >
-              Perpetuals
-            </Link>
-            <Link
-              href="/bets"
-              aria-current={pathname === '/bets' ? 'page' : undefined}
-              className="hover:text-[var(--ink)]"
-            >
-              Portfolio
-            </Link>
-            <Link
-              href="/docs"
-              aria-current={pathname === '/docs' ? 'page' : undefined}
-              className="hover:text-[var(--ink)]"
-            >
-              Docs
-            </Link>
-            <Link
-              href="/settings"
-              aria-current={pathname === '/settings' ? 'page' : undefined}
-              className="hover:text-[var(--ink)]"
-            >
-              Settings
-            </Link>
+          <nav className="order-3 flex w-full flex-wrap basis-full items-center justify-center gap-x-3 gap-y-1 text-sm text-[var(--ink-soft)] sm:order-none sm:w-auto sm:basis-auto sm:justify-start">
+            {sections.map(({ href, label, paths }) => {
+              const active = paths.some(path => pathname === path || (path !== '/' && pathname.startsWith(`${path}/`)));
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? 'page' : undefined}
+                  className={active ? 'font-semibold text-[var(--ink)] underline underline-offset-4' : 'hover:text-[var(--ink)]'}
+                >
+                  {label}
+                </Link>
+              );
+            })}
           </nav>
           <div className="flex items-center gap-2">
             {wallet && (portfolio?.hasPosition || portfolio?.incomplete) && (
@@ -74,10 +61,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 className="rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold hover:opacity-80"
               >
                 {portfolio.incomplete ? '≥ ' : ''}
-                {stroopsToXlm(portfolio.total)} XLM in play
+                {formatStroops(portfolio.total)} in play
               </Link>
             )}
             <button
+              disabled={theme === null}
               onClick={toggleTheme}
               aria-label="Toggle light/dark theme"
               className="rounded border border-[var(--line)] px-2 py-1 text-xs hover:bg-[var(--surface-2)]"
@@ -87,7 +75,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <AuthControls />
           </div>
         </div>
-        {error && <div className="mx-auto max-w-5xl px-4 pb-2 text-xs text-[var(--no)]">{error}</div>}
+        {error && <div role="alert" className="mx-auto max-w-5xl px-4 pb-2 text-xs text-[var(--no)]">{error}</div>}
       </header>
       <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-8">
         {children}
