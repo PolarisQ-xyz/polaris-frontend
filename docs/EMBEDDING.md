@@ -16,13 +16,26 @@ generates the snippet below with the correct origin and contract id filled in.
   referrerpolicy="strict-origin-when-cross-origin"
   loading="lazy"
 ></iframe>
+<script>
+  (function (frame) {
+    window.addEventListener('message', function (e) {
+      if (e.origin !== 'https://<polaris-origin>' || e.source !== frame.contentWindow) return;
+      if (e.data && e.data.type === 'polaris:resize' && Number.isFinite(e.data.height)) {
+        frame.style.height = e.data.height + 'px';
+      }
+    });
+  })(document.currentScript.previousElementSibling);
+</script>
 ```
+
+Keep the script immediately after its iframe. Each listener accepts resize
+messages only from that frame, even when the same market appears twice.
 
 ## Host page CSP
 
 Polaris serves `/embed/*` with `Content-Security-Policy: frame-ancestors *`,
 so any site may frame it. Your own page's CSP must allow the Polaris origin as
-a frame source. A strict host policy that works with the snippet:
+a frame source. The following policy permits the iframe. To enable automatic resizing, also authorize the inline script with a CSP nonce or hash.
 
 ```
 Content-Security-Policy: default-src 'self'; frame-src https://<polaris-origin>

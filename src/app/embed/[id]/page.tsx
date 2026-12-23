@@ -6,12 +6,13 @@ import { api, messageFromApiError } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { callAsWallet } from '@/lib/freighter-wallet';
 import { Card, CardBody } from '@/components/ui/card';
+import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/ui/button';
 import { OddsBar } from '@/components/odds-bar';
 import { AuthControls } from '@/components/auth-controls';
 import { ResultReveal } from '@/components/result-reveal';
 import {
-  centsToUsd,
+  marketQuestion,
   statusLabel,
   stroopsToXlm,
   xlmToStroops,
@@ -190,7 +191,9 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
         collateral_amount: stroops.toString(),
         min_shares_out: minSharesOut.toString(),
       });
+      if (!txHash) throw new Error('Trade confirmation did not include a transaction hash.');
       setTxResult(txHash);
+      postToHost('polaris:trade', { side: side.toLowerCase(), txHash });
       await invalidateAfterTrade(queryClient, { kind: 'market', id, address: activeWallet.address });
     } catch (err) {
       setTxError(messageFromApiError(err));
@@ -202,14 +205,115 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
   return (
     <div ref={rootRef} className="p-3">
       <Card>
-        <CardBody>
+        <CardBody className="space-y-3 p-4">
+          <div className="flex items-center justify-between">
+            <a
+              href={openInPolarisHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+            >
+              <LogoMark className="h-4 w-4" />
+              Polaris
+            </a>
+            {wallet && <AuthControls compact />}
+          </div>
+
+          <div className="space-y-1">
+            <h1 className="text-base font-semibold leading-snug">{marketQuestion(market)}</h1>
+            <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+              <span>{statusLabel(market.status)}</span>
+            </div>
+          </div>
+
+          {price && <OddsBar yesBps={price.yesBps} noBps={price.noBps} />}
+
+          {/* #304: the successor link goes through ResultReveal's `nextRoundHref`;
+              `WatchedMarket` has no `label`, so there is no separate notice. */}
           {showResult && pos && onChainStatus && (
             <ResultReveal
               compact
               status={onChainStatus}
               position={pos}
-              nextRoundHref={nextRound ? `/embed/${nextRound.id}` : undefined}
+              nextRoundHref={nextRound ? `/embed/${nextRound.contractId}` : undefined}
             />
+          )}
+
+          {isOpen && (
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant={side === 'Yes' ? 'primary' : 'secondary'}
+                  onClick={() => setSide('Yes')}
+                >
+                  Yes
+                </Button>
+                <Button
+                  variant={side === 'No' ? 'primary' : 'secondary'}
+                  onClick={() => setSide('No')}
+                >
+                  No
+                </Button>
+              </div>
+
+              <AmountInput
+                type="text"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full rounded-md border border-[var(--line)] bg-transparent px-3 py-2 text-sm"
+                placeholder="Amount (XLM)"
+              />
+
+              {payoutPreview && (
+                <p className="text-xs text-[var(--muted)]">
+                  Potential payout: {payoutPreview} XLM
+                </p>
+              )}
+
+              {wallet ? (
+                <Button onClick={handleTrade} disabled={busy} className="w-full">
+                  {busy ? 'Trading…' : `Buy ${side}`}
+                </Button>
+              ) : showEmailFallback ? (
+                <div className="space-y-2">
+                  <AuthControls compact initialEmail />
+                  {emailSessionBlocked && (
+                    <p className="text-xs text-[var(--muted)]">
+                      Your browser blocked the session cookie inside this embed.{' '}
+                      <a
+                        href={openInPolarisHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline"
+                      >
+                        Open in Polaris
+                      </a>{' '}
+                      to trade.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <Button onClick={handleTrade} disabled={busy || connecting} className="w-full">
+                  {connecting ? 'Connecting…' : 'Connect wallet'}
+                </Button>
+              )}
+
+              {walletError && !wallet && (
+                <>
+                  <p className="text-xs text-[var(--no)]">{walletError}</p>
+                  {!showEmailFallback && (
+                    <Button type="button" onClick={() => setPreferEmail(true)}>Try email instead</Button>
+                  )}
+                </>
+              )}
+              {txError && <p className="text-xs text-[var(--no)]">{txError}</p>}
+              {txResult && (
+                <p className="text-xs text-[var(--muted)]">
+                  Trade submitted: {shortAddress(txResult)}
+                </p>
+              )}
+            </div>
           )}
         </CardBody>
       </Card>
