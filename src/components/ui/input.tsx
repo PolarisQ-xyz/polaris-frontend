@@ -3,6 +3,7 @@ import { cn } from '@/lib/cn';
 
 type InputSize = 'default' | 'sm';
 
+// Omit the native `size` (a character width) so ours can name a height variant.
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
   size?: InputSize;
 }

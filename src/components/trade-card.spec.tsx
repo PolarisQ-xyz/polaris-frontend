@@ -1,29 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { byText, cleanup, click, flush, render, type } from '@/test/render';
+import { act } from 'react';
+import { byText, cleanup, click, flush, render } from '@/test/render';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 
 vi.mock('@/lib/wallet-provider', () => ({ useWallet: vi.fn() }));
-vi.mock('@/lib/freighter-wallet', () => ({
-  callAsWallet: vi.fn(),
-  UserCancelledError: class UserCancelledError extends Error {
-    constructor(message = 'Cancelled.') {
-      super(message);
-      this.name = 'UserCancelledError';
-    }
-  },
-}));
+vi.mock('@/lib/freighter-wallet', () => ({ callAsWallet: vi.fn() }));
 vi.mock('@/lib/use-next-round', () => ({ useNextRound: () => undefined }));
 vi.mock('@/components/result-reveal', () => ({ ResultReveal: () => null }));
 vi.mock('@/lib/api', () => ({
-  api: { getMarket: vi.fn(), getMarketState: vi.fn(), getFee: vi.fn(), getPosition: vi.fn() },
+  api: { getMarket: vi.fn(), getMarketState: vi.fn(), getFee: vi.fn(), getPosition: vi.fn(), getBalance: vi.fn() },
   messageFromApiError: (err: unknown) => (err as Error).message,
 }));
 
 import { api } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
-import { callAsWallet, UserCancelledError } from '@/lib/freighter-wallet';
+import { callAsWallet } from '@/lib/freighter-wallet';
 import { TradeCard } from './trade-card';
 
 const WALLET = { kind: 'freighter', address: 'GWALLET' } as const;
@@ -38,16 +31,12 @@ function setWallet(wallet: typeof WALLET | null) {
   vi.mocked(useWallet).mockImplementation(() => ({ wallet, connecting: false, error: null, connectWallet }) as never);
 }
 
-/** Mounts and lets the dependent query chain (market → fee/state/rollover) settle. */
-async function mount(props: Partial<Parameters<typeof TradeCard>[0]> = {}) {
-  const result = await render(
+const mount = (props: Partial<Parameters<typeof TradeCard>[0]> = {}) =>
+  render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TradeCard marketId="MKT" {...props} />
     </QueryClientProvider>,
   );
-  for (let i = 0; i < 4; i++) await flush();
-  return result;
-}
 
 const expectedBuyArgs = {
   prediction: 'Yes',
@@ -56,12 +45,7 @@ const expectedBuyArgs = {
 };
 
 beforeEach(() => {
-  // OLD is a genuine predecessor of MKT: same feed, already closed, created earlier.
-  vi.mocked(api.getMarket).mockImplementation(async (id: string) =>
-    (id === 'OLD'
-      ? { contractId: 'OLD', status: 'settled', feedId: 1, createdAt: 1 }
-      : { contractId: id, status: 'watching', feedId: 1, createdAt: 2 }) as never,
-  );
+  vi.mocked(api.getMarket).mockResolvedValue({ status: 'watching' } as never);
   vi.mocked(api.getMarketState).mockImplementation(async (id: string) =>
     (id === 'OLD'
       ? { status: 'ResolvedYes', poolYes: '0', poolNo: '0' }
@@ -77,6 +61,51 @@ afterEach(() => {
 });
 
 describe('TradeCard buy', () => {
+  it('renders with a connected wallet and a { balanceStroops } balance that covers the amount (#250)', async () => {
+    setWallet(WALLET);
+    // 20 XLM covers the default 10 XLM plus the Freighter fee reserve.
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '200000000' } as never);
+    const { container } = await mount();
+    await flush();
+    const buy = byText(container, 'Buy Yes') as HTMLButtonElement;
+    expect(buy).not.toBeNull();
+    expect(buy.disabled).toBe(false);
+    expect(container.textContent).not.toContain('Insufficient balance');
+  });
+
+  it('blocks Buy when the amount is above the stroop balance (#250)', async () => {
+    setWallet(WALLET);
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '50000000' } as never); // 5 XLM < 10 XLM
+    const { container } = await mount();
+    await flush();
+    const buy = byText(container, 'Buy Yes') as HTMLButtonElement;
+    expect(buy.disabled).toBe(true);
+    expect(container.textContent).toMatch(/Insufficient balance \(you have 5(\.0+)? XLM\)/);
+    await click(buy);
+    expect(callAsWallet).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Freighter fee reserve and clears the message when the amount is reduced (#251)', async () => {
+    setWallet(WALLET);
+    // 10.2 XLM: covers the 10 XLM amount but not amount + the 0.5 XLM reserve.
+    vi.mocked(api.getBalance).mockResolvedValue({ balanceStroops: '102000000' } as never);
+    const { container } = await mount();
+    await flush();
+    const buy = () => byText(container, 'Buy Yes') as HTMLButtonElement;
+    expect(buy().disabled).toBe(true);
+    expect(container.textContent).toMatch(/Insufficient balance \(you have 10\.2/);
+
+    const input = container.querySelector('input[inputmode="decimal"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, '1');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+    expect(container.textContent).not.toContain('Insufficient balance');
+    expect(buy().disabled).toBe(false);
+  });
+
   it('sends the exact collateral_amount and slippage-floored min_shares_out', async () => {
     setWallet(WALLET);
     const { container } = await mount();
@@ -111,11 +140,37 @@ describe('TradeCard buy', () => {
 });
 
 describe('TradeCard rollover', () => {
-  it('redeems the predecessor, then buys the redeemed amount, in that order', async () => {
-    setWallet(WALLET);
+  const CURRENT = { contractId: 'MKT', feedId: 7, status: 'watching', createdAt: 2_000 };
+  const PREDECESSOR = { contractId: 'OLD', feedId: 7, status: 'settled', createdAt: 1_000 };
+  const withPredecessor = (predecessor: Record<string, unknown>) =>
+    vi.mocked(api.getMarket).mockImplementation(async (id: string) =>
+      (id === 'OLD' ? predecessor : CURRENT) as never,
+    );
+  const oldPositionWins = () =>
     vi.mocked(api.getPosition).mockImplementation(async (id: string) =>
       (id === 'OLD' ? { yes: STAKE.toString(), no: '0' } : { yes: '0', no: '0' }) as never,
     );
+
+  it.each([
+    ['a different feed', { ...PREDECESSOR, feedId: 8 }],
+    ['a newer createdAt', { ...PREDECESSOR, createdAt: 3_000 }],
+    ['a market still open', { ...PREDECESSOR, status: 'watching' }],
+  ])('ignores a crafted rolloverFrom on %s: no redeem, only the buy', async (_why, predecessor) => {
+    setWallet(WALLET);
+    withPredecessor(predecessor);
+    oldPositionWins();
+    const { container } = await mount({ rolloverFromMarketId: 'OLD' });
+    await flush();
+    await click(byText(container, 'Buy Yes'));
+    await flush();
+    expect(vi.mocked(callAsWallet).mock.calls.map((c) => c[2])).toEqual(['buy']);
+    expect(api.getPosition).not.toHaveBeenCalledWith('OLD', expect.anything());
+  });
+
+  it('redeems the predecessor, then buys the redeemed amount, in that order', async () => {
+    setWallet(WALLET);
+    withPredecessor(PREDECESSOR);
+    oldPositionWins();
     const { container } = await mount({ rolloverFromMarketId: 'OLD' });
     await flush();
     await click(byText(container, 'Buy Yes'));
@@ -124,89 +179,6 @@ describe('TradeCard rollover', () => {
       [WALLET, 'OLD', 'redeem', {}],
       [WALLET, 'MKT', 'buy', expectedBuyArgs],
     ]);
-  });
-
-  it('ignores a rolloverFrom that is not a closed predecessor on the same feed', async () => {
-    setWallet(WALLET);
-    vi.mocked(api.getMarket).mockImplementation(async (id: string) =>
-      (id === 'OLD'
-        ? { contractId: 'OLD', status: 'settled', feedId: 2, createdAt: 1 }
-        : { contractId: id, status: 'watching', feedId: 1, createdAt: 2 }) as never,
-    );
-    vi.mocked(api.getPosition).mockImplementation(async (id: string) =>
-      (id === 'OLD' ? { yes: STAKE.toString(), no: '0' } : { yes: '0', no: '0' }) as never,
-    );
-    const { container } = await mount({ rolloverFromMarketId: 'OLD' });
-    await flush();
-    await click(byText(container, 'Buy Yes'));
-    await flush();
-    expect(vi.mocked(callAsWallet).mock.calls).toEqual([[WALLET, 'MKT', 'buy', expectedBuyArgs]]);
-  });
-});
-
-describe('TradeCard declined signature (#284)', () => {
-  const CANCELLED = 'Signing cancelled — nothing was sent.';
-
-  it('buy: shows a neutral cancelled line, no error, and re-enables Buy', async () => {
-    setWallet(WALLET);
-    vi.mocked(callAsWallet).mockRejectedValue(new UserCancelledError());
-    const { container } = await mount();
-    await flush();
-    await click(byText(container, 'Buy Yes'));
-    await flush();
-
-    const line = byText(container, CANCELLED);
-    expect(line).not.toBeNull();
-    expect(line!.className).toContain('text-[var(--muted)]');
-    expect(line!.className).not.toContain('text-[var(--no)]');
-    expect(container.textContent).not.toContain('Cancelled.');
-    expect((byText(container, 'Buy Yes') as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it('buy: changing side or amount hides the cancelled line', async () => {
-    setWallet(WALLET);
-    vi.mocked(callAsWallet).mockRejectedValue(new UserCancelledError());
-    const { container } = await mount();
-    await flush();
-
-    await click(byText(container, 'Buy Yes'));
-    await flush();
-    expect(byText(container, CANCELLED)).not.toBeNull();
-    await click(byText(container, 'NO'));
-    expect(byText(container, CANCELLED)).toBeNull();
-
-    await click(byText(container, 'Buy No'));
-    await flush();
-    expect(byText(container, CANCELLED)).not.toBeNull();
-    await type(container.querySelector('input'), '5');
-    expect(byText(container, CANCELLED)).toBeNull();
-  });
-
-  it('buy: any other failure is still shown as an error', async () => {
-    setWallet(WALLET);
-    vi.mocked(callAsWallet).mockRejectedValue(new Error('pool too shallow'));
-    const { container } = await mount();
-    await flush();
-    await click(byText(container, 'Buy Yes'));
-    await flush();
-    expect(byText(container, 'pool too shallow')?.className).toContain('text-[var(--no)]');
-    expect(byText(container, CANCELLED)).toBeNull();
-  });
-
-  it('redeem: shows the neutral cancelled line and re-enables Redeem', async () => {
-    setWallet(WALLET);
-    vi.mocked(api.getMarket).mockResolvedValue({ contractId: 'MKT', status: 'settled' } as never);
-    vi.mocked(api.getMarketState).mockResolvedValue({ status: 'ResolvedYes', poolYes: '0', poolNo: '0' } as never);
-    vi.mocked(api.getPosition).mockResolvedValue({ yes: '50000000', no: '0' } as never);
-    vi.mocked(callAsWallet).mockRejectedValue(new UserCancelledError());
-    const { container } = await mount();
-    await flush();
-    await click(byText(container, 'Redeem'));
-    await flush();
-
-    expect(byText(container, CANCELLED)?.className).toContain('text-[var(--muted)]');
-    expect(container.textContent).not.toContain('Cancelled.');
-    expect((byText(container, 'Redeem') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

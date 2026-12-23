@@ -18,7 +18,19 @@ const routes: [RegExp, Handler][] = [
   [/^\/perpetuals\/[^/]+\/price$/, () => ({ yesBps: 5000, noBps: 5000 })],
   [/^\/perpetuals\/[^/]+\/fee$/, () => d.fee],
   [/^\/perpetuals\/[^/]+\/position$/, () => d.position],
-  [/^\/prices\/[^/]+$/, () => ({ priceCents: '25', publishTime: Math.floor(Date.now() / 1000) })],
+  // Real Hermes /v2/updates/price/latest shape (#259): $0.25 = 25000000e-8.
+  [
+    /^\/prices\/[^/]+$/,
+    () => ({
+      binary: { encoding: 'hex', data: [] },
+      parsed: [
+        {
+          id: 'b7a8eba68a997cd0210c2e1e4ee811ad2d174b3611c22d9ebf16f4cb7e9ba850',
+          price: { price: '25000000', conf: '10000', expo: -8, publish_time: Math.floor(Date.now() / 1000) },
+        },
+      ],
+    }),
+  ],
   [/^\/wallets\/balance$/, () => d.balance],
 ];
 

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/cn';
+import { useAdminKey } from '@/lib/admin-key-provider';
 import { LogoMark } from '@/components/logo-mark';
 
 interface NavItem {

@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, messageFromApiError, mutationErrorMessage, type WatchedMarket } from '@/lib/api';
 import { useAdminKey } from '@/lib/admin-key-provider';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
 import { centsToUsd, shortAddress } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
@@ -36,26 +36,25 @@ const FILTERS: { key: FilterKey; label: string; match: (market: WatchedMarket) =
 export default function AdminMarketsPage() {
   const { adminKey } = useAdminKey();
   const queryClient = useQueryClient();
-  /** Error from the last settle/cancel — shown above the list without hiding it. */
-  const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
   const [filter, setFilter] = useState<FilterKey>('attention');
 
-  const {
-    data: markets,
-    isLoading,
-    error: loadError,
-  } = useQuery({ queryKey: qk.markets.list(), queryFn: api.listMarkets });
+  const { data: markets, isLoading, error: loadError } = useQuery({
+    queryKey: qk.markets.list(),
+    queryFn: api.listMarkets,
+  });
 
   async function act(action: 'settle' | 'cancel', contractId: string) {
     setBusyId(contractId);
-    setActionError(null);
+    setError(null);
     try {
       if (action === 'settle') await api.triggerSettle(adminKey, contractId);
       else await api.triggerCancel(adminKey, contractId);
       await queryClient.invalidateQueries({ queryKey: qk.markets.list() });
     } catch (err) {
-      setActionError(mutationErrorMessage(err));
+      setError(mutationErrorMessage(err));
     } finally {
       setBusyId(null);
     }
@@ -70,7 +69,7 @@ export default function AdminMarketsPage() {
     <div>
       <h1 className="mb-6 text-2xl font-bold">Markets</h1>
 
-      {actionError && <p className="mb-4 text-sm text-[var(--no)] break-all">{actionError}</p>}
+      {error && <p className="mb-4 text-sm text-[var(--no)] break-all">{error}</p>}
 
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filter markets">
         {FILTERS.map((entry) => (
@@ -96,48 +95,44 @@ export default function AdminMarketsPage() {
       {isLoading ? (
         <p className="text-sm text-[var(--ink-soft)]">Loading markets…</p>
       ) : loadError ? (
-        <p className="text-sm text-[var(--no)]">{messageFromApiError(loadError)}</p>
+        <p className="text-sm text-[var(--no)] break-all">{messageFromApiError(loadError)}</p>
       ) : visibleMarkets.length === 0 ? (
         <p className="text-sm text-[var(--ink-soft)]">No markets match this filter.</p>
       ) : (
-        <ul className="space-y-3">
+        <div className="space-y-3">
           {visibleMarkets.map((m) => (
-            <li key={m.contractId}>
-              <Card>
-                <CardBody className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="font-mono text-xs text-[var(--faint)]">{shortAddress(m.contractId)}</div>
-                    <div className="text-sm font-semibold">≥ {centsToUsd(m.strikePriceCents)}</div>
-                    {m.lastError && (
-                      <div className="mt-1 text-xs text-[var(--no)] max-w-md break-all">{m.lastError}</div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge tone={m.lastError ? 'no' : m.status === 'pending' ? 'warn' : 'neutral'}>
-                      {m.status}
-                    </Badge>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busyId === m.contractId || !canSettle(m)}
-                      onClick={() => void act('settle', m.contractId)}
-                    >
-                      Settle
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busyId === m.contractId || isTerminal(m)}
-                      onClick={() => void act('cancel', m.contractId)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </CardBody>
-              </Card>
-            </li>
+            <Card key={m.contractId}>
+              <CardBody className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-mono text-xs text-[var(--faint)]">{shortAddress(m.contractId)}</div>
+                  <div className="text-sm font-semibold">≥ {centsToUsd(m.strikePriceCents)}</div>
+                  {m.lastError && (
+                    <div className="mt-1 text-xs text-[var(--no)] max-w-md break-all">{m.lastError}</div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge tone={m.lastError ? 'no' : m.status === 'pending' ? 'warn' : 'neutral'}>{m.status}</Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busyId === m.contractId || !canSettle(m)}
+                    onClick={() => act('settle', m.contractId)}
+                  >
+                    Settle
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busyId === m.contractId || isTerminal(m)}
+                    onClick={() => act('cancel', m.contractId)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </CardBody>
+            </Card>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

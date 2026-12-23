@@ -1,11 +1,9 @@
-import { redirect } from 'next/navigation';
+import { CreateMarketForm } from '@/components/create-market-form';
 
 /**
- * The sidebar links here, but the create-market form still lives at `/create`
- * with its own admin-key input (see `lib/use-admin-key.ts`). Moving it under
- * `AdminKeyProvider` is #158; until then, send admins to the working page
- * rather than importing components that don't exist.
+ * The sidebar's "Create Market" page. `admin/layout.tsx` already gates every
+ * `/admin/*` route behind the admin key, so this renders the form directly.
  */
 export default function AdminCreatePage() {
-  redirect('/create');
+  return <CreateMarketForm />;
 }

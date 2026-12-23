@@ -1,11 +1,14 @@
 'use client';
 
+import { useFormatStroops } from '@/lib/display-currency';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, messageFromApiError } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { callAsWallet, UserCancelledError } from '@/lib/freighter-wallet';
 import { Card, CardBody } from '@/components/ui/card';
+import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ResultReveal } from '@/components/result-reveal';
@@ -13,31 +16,12 @@ import { stroopsToXlm, xlmToStroops, shortAddress, isPollableStatus, RESOLUTION_
 import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { useNextRound } from '@/lib/use-next-round';
+import { isValidRolloverPredecessor } from '@/lib/rollover';
+import { feeReserveFor } from '@/lib/wallet-reserve';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
 
 /** 2% — how much worse a fill is allowed to be than the quote at click-time before the trade reverts instead of silently eating the difference. */
 const SLIPPAGE_TOLERANCE_BPS = 200;
-
-/**
- * Emit a lifecycle event to the host page when this widget is embedded in an
- * iframe. Payloads are intentionally minimal — no wallet address, balance, or
- * position size — so a host site can measure conversions and react to
- * resolution without learning anything about the user. See the embed guide
- * for the documented schema.
- */
-function emitEmbedEvent(type: string, detail?: Record<string, unknown>) {
-  if (typeof window === 'undefined' || window.parent === window) return;
-  window.parent.postMessage({ type, ...detail }, '*');
-}
-
-/** `xlmToStroops` throws on partial input ("1.", "") — treat that as nothing entered. */
-function parseStroopsOrZero(xlm: string): bigint {
-  try {
-    return xlmToStroops(xlm);
-  } catch {
-    return 0n;
-  }
-}
 
 /**
  * The buy/redeem card — the one piece of trade UI in this app, used by both
@@ -75,6 +59,10 @@ export function TradeCard({
    * failure shape `txError` already surfaces for any other failed buy. The
    * error message explicitly states the redeemed amount so the user doesn't
    * think nothing happened and try to redeem again.
+   *
+   * Untrusted (it comes from a URL): TradeCard validates it with
+   * `isValidRolloverPredecessor` and ignores it unless it's a real
+   * predecessor of this market (#248).
    */
   rolloverFromMarketId?: string;
 }) {
@@ -82,32 +70,12 @@ export function TradeCard({
   const queryClient = useQueryClient();
 
   const [side, setSide] = useState<'Yes' | 'No'>('Yes');
+  const formatStroops = useFormatStroops();
   const [amount, setAmount] = useState('10');
   const [busy, setBusy] = useState(false);
   const [txResult, setTxResult] = useState<string | null>(null);
   const [txError, setTxError] = useState<string | null>(null);
   const [txCancelled, setTxCancelled] = useState(false);
-
-  // Measures the card's rendered height and publishes it as a CSS variable
-  // (`--trade-card-height`) on the document root. The detail pages use it to
-  // pad their scroll container so the fixed mobile bottom sheet never covers
-  // the last of the market details — a fixed `pb-56` breaks as soon as the
-  // card grows (error, rollover note, result reveal, email form).
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const el = cardRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const root = document.documentElement;
-    const observer = new ResizeObserver((entries) => {
-      const height = entries[0]?.contentRect.height ?? el.offsetHeight;
-      root.style.setProperty('--trade-card-height', `${Math.ceil(height)}px`);
-    });
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--trade-card-height');
-    };
-  }, []);
 
   const { data: market } = useQuery({
     queryKey: qk.market.detail(marketId),
@@ -143,22 +111,16 @@ export function TradeCard({
   });
   const nextRound = useNextRound(market);
 
-  // `rolloverFrom` arrives via the URL, so only honour it for a genuine
-  // predecessor: a different, already-closed, older market on the same feed.
+  // #248: validate the untrusted rollover id here, once, and use only the
+  // validated id for state, position, prefill and redeem below.
   const { data: rolloverMarket } = useQuery({
     queryKey: qk.market.detail(rolloverFromMarketId),
     queryFn: () => api.getMarket(rolloverFromMarketId!),
     enabled: !!rolloverFromMarketId,
     retry: false,
   });
-  const rolloverValid =
-    !!rolloverMarket &&
-    !!market &&
-    rolloverMarket.contractId !== market.contractId &&
-    rolloverMarket.feedId === market.feedId &&
-    rolloverMarket.status !== 'watching' &&
-    rolloverMarket.createdAt < market.createdAt;
-  const validatedRolloverId = rolloverValid ? rolloverFromMarketId : undefined;
+  const validatedRolloverId =
+    rolloverFromMarketId && isValidRolloverPredecessor(rolloverMarket, market) ? rolloverFromMarketId : undefined;
 
   const { data: rolloverState } = useQuery({
     queryKey: qk.market.state(validatedRolloverId),
@@ -190,35 +152,6 @@ export function TradeCard({
     }
   }, [rolloverAmount]);
 
-  // Embed lifecycle: tell the host page the widget is ready once it mounts.
-  useEffect(() => {
-    emitEmbedEvent('polaris:ready');
-  }, []);
-
-  // Embed lifecycle: tell the host page a wallet connected. Fires on the
-  // transition into a connected wallet (including the connect-on-commit path
-  // in `handleTrade`), not on every render.
-  const wasConnected = useRef(false);
-  useEffect(() => {
-    if (wallet && !wasConnected.current) {
-      wasConnected.current = true;
-      emitEmbedEvent('polaris:connected');
-    } else if (!wallet) {
-      wasConnected.current = false;
-    }
-  }, [wallet]);
-
-  // Embed lifecycle: tell the host page when the embedded market resolves.
-  // Keyed off the on-chain status — that's the one with a `MarketStatus` shape.
-  const lastStatus = useRef<MarketStatus | null>(null);
-  useEffect(() => {
-    const status = (state?.status ?? null) as MarketStatus | null;
-    if (status && status !== 'Open' && lastStatus.current !== status) {
-      emitEmbedEvent('polaris:resolved', { status });
-    }
-    lastStatus.current = status;
-  }, [state?.status]);
-
   const payoutPreview = useMemo(() => {
     if (!state || !fee) return null;
     try {
@@ -228,9 +161,8 @@ export function TradeCard({
       const estimate = stroops + bonus;
       const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
       return {
-        payout: stroopsToXlm(estimate.toString()),
+        payout: estimate,
         minSharesOut,
-        minReceived: stroopsToXlm(minSharesOut.toString()),
       };
     } catch {
       return null;
@@ -242,15 +174,32 @@ export function TradeCard({
   // show the available balance instead of letting the user sign a tx that
   // will only fail at the contract/RPC layer.
   const balanceStroops = walletBalance != null ? BigInt(walletBalance.balanceStroops) : null;
-  const amountStroops = parseStroopsOrZero(amount);
+  const amountStroops = useMemo(() => {
+    try {
+      return xlmToStroops(amount);
+    } catch {
+      return 0n;
+    }
+  }, [amount]);
   const insufficientBalance =
-    balanceStroops != null && amountStroops > 0n && amountStroops > balanceStroops;
+    balanceStroops != null &&
+    amountStroops > 0n &&
+    amountStroops + feeReserveFor(wallet?.kind) > balanceStroops;
 
   if (!market) {
     return (
-      <Card ref={cardRef} className={className}>
+      <Card className={className}>
         <CardBody className={bodyClassName}>
           <p className="text-sm text-[var(--muted)]">Loading…</p>
+        </CardBody>
+      </Card>
+    );
+  }
+  if (!market) {
+    return (
+      <Card className={className}>
+        <CardBody className={bodyClassName}>
+          <p className="text-sm text-[var(--muted)]">Market unavailable.</p>
         </CardBody>
       </Card>
     );
@@ -258,28 +207,13 @@ export function TradeCard({
 
   const isOpen = market.status === 'watching';
 
-  /** Any outcome line belongs to the side/amount it was for — drop it once either changes. */
-  function clearTxFeedback() {
-    setTxResult(null);
-    setTxError(null);
-    setTxCancelled(false);
-  }
-
-  function changeSide(next: 'Yes' | 'No') {
-    setSide(next);
-    clearTxFeedback();
-  }
-
-  function changeAmount(next: string) {
-    setAmount(next);
-    clearTxFeedback();
-  }
-
   async function handleTrade() {
     if (!state || !fee) return;
     // Never open a signing prompt for an amount the wallet can't cover.
     if (insufficientBalance) return;
-    clearTxFeedback();
+    setTxError(null);
+    setTxResult(null);
+    setTxCancelled(false);
 
     // No wallet yet — the Freighter connect prompt only fires now, at the
     // moment of commit, so a visitor can pick a side, an amount, and see the
@@ -312,11 +246,6 @@ export function TradeCard({
       setTxResult(txHash);
       await invalidateAfterTrade(queryClient, { kind: 'market', id: marketId, address: activeWallet.address });
     } catch (err) {
-      // Declining the signing prompt is a normal choice, not a failure (#125, #284).
-      if (err instanceof UserCancelledError) {
-        setTxCancelled(true);
-        return;
-      }
       setTxError(messageFromApiError(err));
     } finally {
       setBusy(false);
@@ -326,16 +255,13 @@ export function TradeCard({
   async function handleRedeem() {
     if (!wallet) return;
     setBusy(true);
-    clearTxFeedback();
+    setTxError(null);
+    setTxResult(null);
     try {
       const { txHash } = await callAsWallet(wallet, marketId, 'redeem', {});
       setTxResult(txHash);
       await invalidateAfterTrade(queryClient, { kind: 'market', id: marketId, address: wallet.address });
     } catch (err) {
-      if (err instanceof UserCancelledError) {
-        setTxCancelled(true);
-        return;
-      }
       setTxError(messageFromApiError(err));
     } finally {
       setBusy(false);
@@ -348,7 +274,7 @@ export function TradeCard({
     pos && onChainStatus && onChainStatus !== 'Open' && redeemableValue(onChainStatus, pos) > 0n;
 
   return (
-    <Card ref={cardRef} className={className}>
+    <Card className={className}>
       <CardBody className={bodyClassName}>
         {!isOpen ? (
           <div className="space-y-3">
@@ -372,49 +298,44 @@ export function TradeCard({
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <Button variant={side === 'Yes' ? 'yes' : 'outline'} onClick={() => changeSide('Yes')}>
+              <Button variant={side === 'Yes' ? 'yes' : 'outline'} onClick={() => setSide('Yes')}>
                 YES
               </Button>
-              <Button variant={side === 'No' ? 'no' : 'outline'} onClick={() => changeSide('No')}>
+              <Button variant={side === 'No' ? 'no' : 'outline'} onClick={() => setSide('No')}>
                 NO
               </Button>
             </div>
             <label className="block text-xs font-medium text-[var(--muted)]">
               Amount (XLM)
-              <Input
-                className="mt-1"
+              <AmountInput
+                className="mt-1 h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm"
                 value={amount}
-                onChange={(e) => changeAmount(e.target.value)}
+                onChange={(e) => setAmount(e.target.value)}
                 inputMode="decimal"
               />
             </label>
             {rolloverAmount > 0n && (
               <p className="text-[11px] text-[var(--faint)]">
-                Funded by your {stroopsToXlm(rolloverAmount)} XLM winnings from last round
+                Funded by your {formatStroops(rolloverAmount)} winnings from last round
               </p>
             )}
 
             <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm">
               {payoutPreview ? (
                 <>
-                  You get <span className="font-semibold">{payoutPreview.payout} XLM</span> if {side.toUpperCase()}{' '}
+                  You get <span className="font-semibold">{formatStroops(payoutPreview.payout)}</span> if {side.toUpperCase()}{' '}
                   wins <span className="text-[var(--faint)]">(you stake {amount || '0'} XLM)</span>
                 </>
               ) : (
                 <span className="text-[var(--faint)]">Enter an amount to see your payout</span>
               )}
             </div>
-            {insufficientBalance && balanceStroops != null && (
-              <p className="text-[11px] text-[var(--no)]">
-                Not enough balance — you have {stroopsToXlm(balanceStroops)} XLM available
-              </p>
-            )}
 
             <Button
               className="w-full"
               variant={side === 'Yes' ? 'yes' : 'no'}
               onClick={handleTrade}
-              disabled={busy || connecting || insufficientBalance || !state || !fee || !payoutPreview}
+              disabled={busy || connecting || !state || !fee || !payoutPreview || insufficientBalance}
             >
               {connecting
                 ? 'Confirm in Freighter…'
@@ -426,6 +347,11 @@ export function TradeCard({
                     : 'Confirm in Freighter…'
                   : `Buy ${side}`}
             </Button>
+            {insufficientBalance && balanceStroops != null && (
+              <p className="text-center text-xs text-[var(--no)]">
+                Insufficient balance (you have {stroopsToXlm(balanceStroops.toString())} XLM)
+              </p>
+            )}
             {!wallet && !connecting && (
               <p className="text-center text-[11px] text-[var(--faint)]">
                 Connects Freighter &mdash; sign with your own wallet, no custodial account
@@ -436,16 +362,13 @@ export function TradeCard({
 
         {pos && (
           <div className="mt-4 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">
-            Your position: {stroopsToXlm(pos.yes)} YES / {stroopsToXlm(pos.no)} NO
+            Your position: {formatStroops(pos.yes)} YES / {formatStroops(pos.no)} NO
           </div>
         )}
         {txResult && (
           <p className="mt-3 text-xs text-[var(--yes)]">
             Confirmed <span className="text-[var(--faint)]">— ref {shortAddress(txResult)}</span>
           </p>
-        )}
-        {txCancelled && (
-          <p className="mt-3 text-xs text-[var(--muted)]">Signing cancelled — nothing was sent.</p>
         )}
         {(txError || walletError) && (
           <p className="mt-3 text-xs text-[var(--no)] break-all">{txError ?? walletError}</p>

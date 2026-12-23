@@ -31,6 +31,8 @@ export const qk = {
   wallet: {
     balance: (address: Id) => ['walletBalance', address] as const,
   },
+  /** XLM/USD spot price: one key for the home page, market page and display currency (#260). */
+  ticker: () => ['ticker', 'xlm-usd'] as const,
   portfolio: {
     marketRow: (id: Id, address: Id) => ['portfolio-row', id, address] as const,
     perpetualRow: (id: Id, address: Id) => ['portfolio-perpetual-row', id, address] as const,
