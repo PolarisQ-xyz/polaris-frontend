@@ -31,13 +31,8 @@ export const qk = {
   wallet: {
     balance: (address: Id) => ['walletBalance', address] as const,
   },
-  /**
-   * Live oracle price for a price feed (`api.getTickerPrice`). Keyed by the
-   * numeric feed id only — never a contract id — so every consumer of the
-   * same feed (market page, home hero, display-currency rate) shares one
-   * cache entry.
-   */
-  ticker: (feedId: number | undefined) => ['ticker', feedId] as const,
+  /** XLM/USD spot price: one key for the home page, market page and display currency (#260). */
+  ticker: () => ['ticker', 'xlm-usd'] as const,
   portfolio: {
     marketRow: (id: Id, address: Id) => ['portfolio-row', id, address] as const,
     perpetualRow: (id: Id, address: Id) => ['portfolio-perpetual-row', id, address] as const,

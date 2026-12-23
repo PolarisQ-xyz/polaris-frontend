@@ -1,7 +1,8 @@
-import { type HTMLAttributes } from 'react';
+import { type ComponentProps } from 'react';
 import { cn } from '@/lib/cn';
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+/** `ComponentProps<'div'>` (not `HTMLAttributes`) so callers can pass `ref` — a plain prop on function components in React 19. */
+export function Card({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cn('rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-sm', className)}
@@ -10,6 +11,6 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   );
 }
 
-export function CardBody({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function CardBody({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('p-5', className)} {...props} />;
 }

@@ -26,7 +26,11 @@ describe('EmbedCodeButton', () => {
     await act(async () =>
       container.querySelector('button')!.dispatchEvent(new Event('click', { bubbles: true })),
     );
-    expect(container.querySelector('pre')?.textContent).toContain(`${window.location.origin}/embed/C1`);
+    const snippet = container.querySelector('pre')?.textContent;
+    expect(snippet).toContain(`${window.location.origin}/embed/C1`);
+    expect(snippet).toContain('document.currentScript.previousElementSibling');
+    expect(snippet).toContain('e.source !== frame.contentWindow');
+    expect(snippet).not.toContain('id="polaris-');
     await act(async () => root.unmount());
   });
 });

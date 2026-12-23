@@ -1,16 +1,20 @@
 'use client';
 
+import { useFormatStroops } from '@/lib/display-currency';
+
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, messageFromApiError } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { callAsWallet } from '@/lib/freighter-wallet';
 import { Card, CardBody } from '@/components/ui/card';
+import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/ui/button';
 import { stroopsToXlm, xlmToStroops, shortAddress } from '@/lib/format';
 import { redeemableValue } from '@/lib/portfolio';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
+import { feeReserveFor } from '@/lib/wallet-reserve';
 
 /** Same floor as `TradeCard` — see its doc comment. */
 const SLIPPAGE_TOLERANCE_BPS = 200;
@@ -44,6 +48,7 @@ export function PerpetualTradeCard({
   const queryClient = useQueryClient();
 
   const [side, setSide] = useState<'Yes' | 'No'>('Yes');
+  const formatStroops = useFormatStroops();
   const [amount, setAmount] = useState('10');
   const [busy, setBusy] = useState(false);
   const [txResult, setTxResult] = useState<string | null>(null);
@@ -91,8 +96,8 @@ export function PerpetualTradeCard({
       const estimate = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
       const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
       return {
-        payout: stroopsToXlm((stroops + estimate).toString()),
-        minSharesOut: stroopsToXlm(minSharesOut.toString()),
+        payout: stroops + estimate,
+        minSharesOut,
       };
     } catch {
       return null;
@@ -101,18 +106,21 @@ export function PerpetualTradeCard({
 
   // Preflight: never open a signing prompt for an amount the wallet can't
   // cover. Freighter wallets also need headroom for their own network fee,
-  // so reserve a small buffer on top of the trade amount.
+  // so reserve a small buffer on top of the trade amount. `walletKind` is
+  // read out first so the memo depends on a plain value: the React Compiler
+  // can't preserve a manual dependency on `wallet?.kind` (#294).
+  const walletKind = wallet?.kind;
   const insufficientBalance = useMemo(() => {
     if (!balance) return false;
     try {
       const stroops = xlmToStroops(amount);
       if (stroops <= 0n) return false;
-      const reserve = wallet?.kind === 'freighter' ? xlmToStroops('0.5') : 0n;
-      return stroops + reserve > BigInt(balance);
+      const reserve = feeReserveFor(walletKind);
+      return stroops + reserve > BigInt(balance.balanceStroops);
     } catch {
       return false;
     }
-  }, [amount, balance, wallet?.kind]);
+  }, [amount, balance, walletKind]);
 
   if (!perpetual) {
     return (
@@ -235,7 +243,7 @@ export function PerpetualTradeCard({
             </div>
             <label className="block text-xs font-medium text-[var(--muted)]">
               Amount (XLM)
-              <input
+              <AmountInput
                 className="mt-1 h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm"
                 value={amount}
                 onChange={(e) => handleAmountChange(e.target.value)}
@@ -246,7 +254,7 @@ export function PerpetualTradeCard({
             <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm">
               {preview ? (
                 <>
-                  You get <span className="font-semibold">{preview.payout} XLM</span> of {side.toUpperCase()}{' '}
+                  You get <span className="font-semibold">{formatStroops(preview.payout)}</span> of {side.toUpperCase()}{' '}
                   <span className="text-[var(--faint)]">(you stake {amount || '0'} XLM)</span>
                 </>
               ) : (
@@ -255,25 +263,31 @@ export function PerpetualTradeCard({
             </div>
 
             {insufficientBalance && balance && (
-              <p className="text-xs text-[var(--danger)]">
-                Insufficient balance (you have {stroopsToXlm(balance)} XLM)
+              <p className="text-xs text-[var(--no)]">
+                Insufficient balance (you have {formatStroops(balance.balanceStroops)})
               </p>
             )}
 
             <Button
               className="w-full"
               onClick={handleTrade}
-              disabled={busy || connecting || insufficientBalance}
+              disabled={busy || connecting || insufficientBalance || !state || !fee || !preview}
             >
-              {busy ? 'Confirming…' : connecting ? 'Connecting…' : 'Buy'}
+              {busy ? 'Confirming…' : connecting ? 'Connecting…' : `Buy ${side}`}
             </Button>
-            {walletError && <p className="text-xs text-[var(--danger)]">{walletError}</p>}
-            {txError && <p className="text-xs text-[var(--danger)]">{txError}</p>}
+            {walletError && <p className="text-xs text-[var(--no)]">{walletError}</p>}
+            {txError && <p className="text-xs text-[var(--no)]">{txError}</p>}
             {txResult && (
               <p className="text-xs text-[var(--muted)]">
                 Confirmed: <span className="font-mono">{shortAddress(txResult)}</span>
               </p>
             )}
+          </div>
+        )}
+        {/* #255: same footer as TradeCard, open or terminated, when a side is non-zero. */}
+        {pos && (pos.yes > 0n || pos.no > 0n) && (
+          <div className="mt-4 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">
+            Your position: {stroopsToXlm(pos.yes.toString())} YES / {stroopsToXlm(pos.no.toString())} NO
           </div>
         )}
       </CardBody>

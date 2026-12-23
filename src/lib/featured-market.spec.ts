@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WatchedMarket } from './api';
 import { rankMarkets } from './rank-markets';
 import { nextFeaturedId, otherRankedCount, resolveFeaturedMarket } from './featured-market';
@@ -15,6 +15,13 @@ function market(contractId: string, expiry: number, status: WatchedMarket['statu
     updatedAt: 0,
   };
 }
+
+// Fixtures express expiry in seconds from the Unix epoch.
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+});
+afterEach(() => { vi.useRealTimers(); });
 
 describe('featured market tracking (#102)', () => {
   it('keeps the same contractId across two snapshots that reorder and shrink ranked', () => {

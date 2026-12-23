@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, flush, render } from '@/test/render';
 
@@ -13,9 +13,15 @@ import { api } from './api';
 import { AdminKeyProvider, useAdminKey } from './admin-key-provider';
 import { qk } from './query-keys';
 
+// The probe hands each committed context value out from an effect, not by
+// assigning an outer variable during render (react-hooks/globals, #294).
 let ctx: ReturnType<typeof useAdminKey>;
+const capture = (value: ReturnType<typeof useAdminKey>) => {
+  ctx = value;
+};
 function Probe() {
-  ctx = useAdminKey();
+  const value = useAdminKey();
+  useEffect(() => capture(value));
   return null;
 }
 let queryClient: QueryClient;
