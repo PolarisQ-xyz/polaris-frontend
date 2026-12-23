@@ -66,7 +66,6 @@ export function EmbedCodeButton({ contractId }: { contractId: string }) {
   // server and first client render match.
   const origin = open ? window.location.origin : '';
   const snippet = `<iframe
-  id="polaris-${contractId}"
   src="${origin}/embed/${contractId}"
   width="360" height="420"
   style="border:0;border-radius:16px;overflow:hidden"
@@ -76,11 +75,14 @@ export function EmbedCodeButton({ contractId }: { contractId: string }) {
   loading="lazy"
 ></iframe>
 <script>
-  window.addEventListener('message', function (e) {
-    if (e.origin !== '${origin}' || !e.data || e.data.type !== 'polaris:resize') return;
-    var f = document.getElementById('polaris-${contractId}');
-    if (f && typeof e.data.height === 'number') f.style.height = e.data.height + 'px';
-  });
+  (function (frame) {
+    window.addEventListener('message', function (e) {
+      if (e.origin !== '${origin}' || e.source !== frame.contentWindow) return;
+      if (e.data && e.data.type === 'polaris:resize' && Number.isFinite(e.data.height)) {
+        frame.style.height = e.data.height + 'px';
+      }
+    });
+  })(document.currentScript.previousElementSibling);
 </script>`;
 
   return (
