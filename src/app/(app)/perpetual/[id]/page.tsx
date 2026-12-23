@@ -2,16 +2,18 @@
 
 import { use } from 'react';
 import { MobileTradeSheet } from '@/components/mobile-trade-sheet';
+import { useFormatStroops } from '@/lib/display-currency';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { OddsBar } from '@/components/odds-bar';
 import { PerpetualTradeCard } from '@/components/perpetual-trade-card';
-import { stroopsToXlm, statusLabel, centsToUsd } from '@/lib/format';
+import { statusLabel, centsToUsd } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
 
 export default function PerpetualDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const formatStroops = useFormatStroops();
   const { id } = use(params);
 
   const { data: perpetual } = useQuery({
@@ -90,7 +92,7 @@ export default function PerpetualDetailPage({ params }: { params: Promise<{ id: 
               <div>
                 <div className="text-[var(--faint)]">Pool (YES/NO)</div>
                 <div className="font-semibold">
-                  {stroopsToXlm(state.poolYes)} / {stroopsToXlm(state.poolNo)}
+                  {formatStroops(state.poolYes)} / {formatStroops(state.poolNo)}
                 </div>
               </div>
               <div>

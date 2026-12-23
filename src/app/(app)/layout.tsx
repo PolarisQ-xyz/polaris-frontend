@@ -74,7 +74,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 className="rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold hover:opacity-80"
               >
                 {portfolio.incomplete ? '≥ ' : ''}
-                {stroopsToXlm(portfolio.total)} XLM in play
+                {formatStroops(portfolio.total)} in play
               </Link>
             )}
             <button
@@ -87,7 +87,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <AuthControls />
           </div>
         </div>
-        {error && <div className="mx-auto max-w-5xl px-4 pb-2 text-xs text-[var(--no)]">{error}</div>}
+        {error && <div role="alert" className="mx-auto max-w-5xl px-4 pb-2 text-xs text-[var(--no)]">{error}</div>}
       </header>
       <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-8">
         {children}
