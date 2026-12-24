@@ -34,7 +34,7 @@ in; the landing page version uses `<market-id>` as a placeholder.
 
 Polaris serves `/embed/*` with `Content-Security-Policy: frame-ancestors *`,
 so any site may frame it. Your own page's CSP must allow the Polaris origin as
-a frame source. A strict host policy that works with the snippet:
+a frame source. The following policy permits the iframe. To enable automatic resizing, also authorize the inline script with a CSP nonce or hash.
 
 ```
 Content-Security-Policy: default-src 'self'; frame-src https://<polaris-origin>

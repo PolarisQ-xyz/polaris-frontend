@@ -85,7 +85,7 @@ export function EmbedCodeButton({ contractId }: { contractId: string }) {
             {copied ? 'Copied' : 'Copy'}
           </Button>
           {copyFailed && (
-            <p className="text-xs text-[var(--danger)]" role="alert">
+            <p className="text-xs text-[var(--no)]" role="alert">
               Couldn&apos;t copy — select the code manually
             </p>
           )}

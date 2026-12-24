@@ -1,10 +1,11 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   connectFreighter,
   getConnectedAddress,
   isFreighterAvailable,
+  UserCancelledError,
   type StoredWallet,
 } from './freighter-wallet';
 import { api, messageFromApiError } from './api';
@@ -76,33 +77,52 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     // initializer would make the client's first hydration pass render
     // different wallet-gated UI than the server did — a real hydration
     // mismatch, not just an extra render.
-    isFreighterAvailable().then((available) => {
-      setFreighterAvailable(available);
-    });
+    let cancelled = false;
+
+    isFreighterAvailable()
+      .then((available) => {
+        if (!cancelled) setFreighterAvailable(available);
+      })
+      .catch(() => {
+        // Extension messaging errors / disabled extension — treat as not
+        // available so the "Install Freighter" nudge isn't stuck loading.
+        if (!cancelled) setFreighterAvailable(false);
+      });
 
     // If the user explicitly signed out, don't silently restore anything —
     // not the Freighter authorization, not the email session — until they
     // click Connect again. Otherwise "Sign out" would be undone by the
     // next reload (#112).
-    if (isSignedOut()) return;
+    if (isSignedOut()) return () => {
+      cancelled = true;
+    };
 
     // Freighter first (silent — no prompt, just asks the extension whether
     // this origin is already authorized), then fall back to an existing
     // email session (an httpOnly cookie, so this is the only way to
     // discover it). A connected Freighter wallet always wins if both
     // somehow exist, same precedence as the connect flow itself.
-    getConnectedAddress().then((address) => {
-      if (address) {
-        setWallet({ kind: 'freighter', address });
-        return;
-      }
-      api
-        .getEmailSession()
-        .then(({ address: emailAddress }) => setWallet({ kind: 'email', address: emailAddress }))
-        .catch(() => {
-          // No session either — signed out, which is the default state anyway.
-        });
-    });
+    getConnectedAddress()
+      .catch(() => null)
+      .then((address) => {
+        if (cancelled) return;
+        if (address) {
+          setWallet({ kind: 'freighter', address });
+          return;
+        }
+        api
+          .getEmailSession()
+          .then(({ address: emailAddress }) => {
+            if (!cancelled) setWallet({ kind: 'email', address: emailAddress });
+          })
+          .catch(() => {
+            // No session either — signed out, which is the default state anyway.
+          });
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const connectWallet = useCallback(async () => {
@@ -116,6 +136,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setWallet(w);
       return w;
     } catch (err) {
+      // Declining the connect prompt is a normal choice, not a failure (#269).
+      if (err instanceof UserCancelledError) return null;
       setError((err as Error).message);
       return null;
     } finally {
@@ -175,6 +197,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setError("Couldn't sign out — try again");
         return;
       }
+      // Persist a "signed out" flag so the silent restore on mount doesn't
+      // sign the user back in — either as the email session or, worse, as a
+      // previously authorized Freighter wallet (#270).
+      setSignedOutFlag(true);
     } else {
       // Freighter has no programmatic "revoke" call — forgetting the address
       // client-side is the only disconnect this app can do; the extension
@@ -188,25 +214,36 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setEmailStep('idle');
   }, [wallet]);
 
-  return (
-    <WalletContext.Provider
-      value={{
-        wallet,
-        connecting,
-        error,
-        freighterAvailable,
-        connectWallet,
-        emailStep,
-        emailBusy,
-        requestEmailCode,
-        verifyEmailCode,
-        resetEmailFlow,
-        logout,
-      }}
-    >
-      {children}
-    </WalletContext.Provider>
+  const value = useMemo<WalletContextValue>(
+    () => ({
+      wallet,
+      connecting,
+      error,
+      freighterAvailable,
+      connectWallet,
+      emailStep,
+      emailBusy,
+      requestEmailCode,
+      verifyEmailCode,
+      resetEmailFlow,
+      logout,
+    }),
+    [
+      wallet,
+      connecting,
+      error,
+      freighterAvailable,
+      connectWallet,
+      emailStep,
+      emailBusy,
+      requestEmailCode,
+      verifyEmailCode,
+      resetEmailFlow,
+      logout,
+    ],
   );
+
+  return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
 
 export function useWallet(): WalletContextValue {
