@@ -7,11 +7,11 @@ const STEPS = [
   },
   {
     title: 'Pick YES or NO',
-    body: 'Trade live, AMM-priced odds — buy in, watch the price move, exit early if you want.',
+    body: 'Trade live, AMM-priced odds — buy in and watch the price move.',
   },
   {
-    title: 'Get paid instantly',
-    body: 'Winning positions redeem 1:1 the moment the market settles. No claim step, no waiting.',
+    title: 'Redeem your winnings',
+    body: 'Winning positions redeem 1:1 once the market settles. Open the position and click Redeem to collect.',
   },
 ];
 

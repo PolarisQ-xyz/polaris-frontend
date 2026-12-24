@@ -8,6 +8,7 @@ generates the snippet below with the correct origin and contract id filled in.
 
 ```html
 <iframe
+  id="polaris-<contractId>"
   src="https://<polaris-origin>/embed/<contractId>"
   width="360" height="420"
   style="border:0;border-radius:16px;overflow:hidden"
@@ -16,13 +17,24 @@ generates the snippet below with the correct origin and contract id filled in.
   referrerpolicy="strict-origin-when-cross-origin"
   loading="lazy"
 ></iframe>
+<script>
+  window.addEventListener('message', function (e) {
+    if (e.origin !== 'https://<polaris-origin>' || !e.data || e.data.type !== 'polaris:resize') return;
+    var f = document.getElementById('polaris-<contractId>');
+    if (f && typeof e.data.height === 'number') f.style.height = e.data.height + 'px';
+  });
+</script>
 ```
+
+The script keeps the iframe height in sync with the widget's content. The
+generated snippet on a market page has the real origin and contract id filled
+in; the landing page version uses `<market-id>` as a placeholder.
 
 ## Host page CSP
 
 Polaris serves `/embed/*` with `Content-Security-Policy: frame-ancestors *`,
 so any site may frame it. Your own page's CSP must allow the Polaris origin as
-a frame source. A strict host policy that works with the snippet:
+a frame source. The following policy permits the iframe. To enable automatic resizing, also authorize the inline script with a CSP nonce or hash.
 
 ```
 Content-Security-Policy: default-src 'self'; frame-src https://<polaris-origin>
@@ -52,8 +64,9 @@ Do **not** add `allow-top-navigation`; the widget never needs to navigate your p
 
 The widget is designed for **360×420**. It lays out responsively down to
 about 300px wide; below that, content scrolls. Set `width="100%"` with a
-`max-width` on a wrapper if you want it fluid. There is currently no
-auto-resize message — pick a fixed height.
+`max-width` on a wrapper if you want it fluid. The widget posts
+`polaris:resize` messages with its content height, and the snippet's script
+applies them, so the iframe grows and shrinks with the content.
 
 ## Wallet and login behavior
 
