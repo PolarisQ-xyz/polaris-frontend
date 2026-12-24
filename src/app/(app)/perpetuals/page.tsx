@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, type WatchedPerpetual } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { statusLabel } from '@/lib/format';
@@ -24,19 +24,14 @@ function statusTone(status: string): 'yes' | 'no' | 'warn' | 'neutral' {
  * `yesBpsChange`), and a fabricated "+0%" would read as "hasn't moved".
  * Add it here, mirroring `/markets`' `ChgCell`, when the backend supports it.
  */
-function PerpetualRow({ contractId }: { contractId: string }) {
-  const { data: perpetual } = useQuery({
-    queryKey: qk.perpetual.detail(contractId),
-    queryFn: () => api.getPerpetual(contractId),
-  });
+function PerpetualRow({ perpetual }: { perpetual: WatchedPerpetual }) {
+  const contractId = perpetual.contractId;
   const { data: price } = useQuery({
     queryKey: qk.perpetual.price(contractId),
     queryFn: () => api.getPerpetualPrice(contractId),
-    enabled: perpetual?.status === 'watching',
+    enabled: perpetual.status === 'watching',
     refetchInterval: 15_000,
   });
-
-  if (!perpetual) return null;
 
   const yesPct = price ? Math.round(price.yesBps / 100) : undefined;
   const noPct = price ? Math.round(price.noBps / 100) : undefined;
@@ -115,7 +110,7 @@ export default function AllPerpetualsPage() {
       {isLoading && <p className="text-sm text-[var(--muted)]">Loading perpetuals…</p>}
       {error && (
         <p className="text-sm text-[var(--no)]">
-          Couldn&rsquo;t reach the backend: {(error as Error).message}
+          Couldn&rsquo;t load perpetuals right now. Please try again in a moment.
         </p>
       )}
       {perpetuals && perpetuals.length === 0 && (
@@ -133,7 +128,7 @@ export default function AllPerpetualsPage() {
           </div>
           <div className="divide-y divide-[var(--line)]">
             {perpetuals.map((p) => (
-              <PerpetualRow key={p.contractId} contractId={p.contractId} />
+              <PerpetualRow key={p.contractId} perpetual={p} />
             ))}
           </div>
         </Card>

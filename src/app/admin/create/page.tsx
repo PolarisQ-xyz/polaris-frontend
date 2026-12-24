@@ -1,12 +1,6 @@
-"use client";
+import { CreateMarketForm } from '@/components/create-market-form';
 
-import { AdminGate } from "@/components/admin/admin-gate";
-import { CreateMarketForm } from "@/components/create-market-form";
-
+// No second gate here: admin/layout.tsx already gates every /admin/* route.
 export default function AdminCreatePage() {
-  return (
-    <AdminGate>
-      <CreateMarketForm />
-    </AdminGate>
-  );
+  return <CreateMarketForm />;
 }

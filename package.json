@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
+    "bundle:check": "node scripts/check-bundle-size.mjs",
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",

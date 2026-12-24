@@ -3,12 +3,23 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, mutationErrorMessage } from '@/lib/api';
-import { validateFeeFields, type FeeField, type FeeFieldErrors } from '@/lib/create-market-validation';
+import {
+  validateFeeFields,
+  validateInitialLiquidity,
+  type FeeField,
+  type FeeFieldErrors,
+} from '@/lib/create-market-validation';
 import { useAdminKey } from '@/lib/use-admin-key';
 import { xlmToStroops } from '@/lib/format';
+import { useCountdown } from '@/lib/use-countdown';
 import { Card, CardBody } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+
+/** "2026-12-18 14:00 UTC" — the exact instant the contract will receive. */
+function formatUtc(unixSecs: number): string {
+  return `${new Date(unixSecs * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
 
 export default function CreateMarketPage() {
   const { adminKey, setAdminKey } = useAdminKey();
@@ -24,20 +35,33 @@ export default function CreateMarketPage() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FeeFieldErrors>({});
 
+  // Single source for both the preview and the submitted `expiry`, so they can't diverge.
+  const expiryMs = expiryLocal ? new Date(expiryLocal).getTime() : NaN;
+  const expiryUnix = Number.isFinite(expiryMs) ? Math.floor(expiryMs / 1000) : undefined;
+  const countdown = useCountdown(expiryUnix);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     // #99/#100: never send NaN/null/0-by-accident or an inverted fee curve.
     const validation = validateFeeFields({ graceMins, baseFeeBps, minFeeBps });
-    if (!validation.ok) {
-      setFieldErrors(validation.errors);
+    const liquidityError = validateInitialLiquidity(liquidityXlm);
+    if (!validation.ok || liquidityError) {
+      setFieldErrors({
+        ...(validation.ok ? {} : validation.errors),
+        ...(liquidityError ? { liquidityXlm: liquidityError } : {}),
+      });
+      return;
+    }
+    if (expiryUnix === undefined) {
+      setError('Enter a valid expiry date and time.');
       return;
     }
     setFieldErrors({});
     setBusy(true);
     try {
       const strikeCents = Math.round(parseFloat(strikeUsd) * 100).toString();
-      const expiryUnix = Math.floor(new Date(expiryLocal).getTime() / 1000);
       const market = await api.createMarket(adminKey, {
         strikePriceCents: strikeCents,
         expiry: expiryUnix,
@@ -95,7 +119,7 @@ export default function CreateMarketPage() {
               />
             </label>
             <label className="block text-sm">
-              Expiry
+              Expiry (your local time, {timeZone})
               <input
                 type="datetime-local"
                 value={expiryLocal}
@@ -103,6 +127,12 @@ export default function CreateMarketPage() {
                 className="mt-1 h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm"
                 required
               />
+              {expiryUnix !== undefined && (
+                <span className="mt-1 block text-xs text-[var(--faint)]">
+                  Expires {formatUtc(expiryUnix)}
+                  {countdown === 'expired' ? ' (already past)' : ` (in ${countdown})`} · unix {expiryUnix}
+                </span>
+              )}
             </label>
             <label className="block text-sm">
               Grace period (mins)
@@ -144,10 +174,14 @@ export default function CreateMarketPage() {
                 value={liquidityXlm}
                 onChange={(e) => setLiquidityXlm(e.target.value)}
                 className="mt-1"
+                inputMode="decimal"
+                aria-invalid={fieldErrors.liquidityXlm ? true : undefined}
+                aria-describedby={fieldErrors.liquidityXlm ? 'liquidityXlm-error' : undefined}
               />
               <span className="mt-1 block text-xs text-[var(--faint)]">
                 Seeds the AMM pool 50/50 — pulled from the oracle keypair.
               </span>
+              {fieldError('liquidityXlm')}
             </label>
             <Button type="submit" className="w-full" disabled={busy}>
               {busy ? 'Deploying…' : 'Deploy market'}

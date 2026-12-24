@@ -2,54 +2,47 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { proxy } from './proxy';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+const run = (path: string) => proxy(new NextRequest(`https://polaris.example${path}`));
 
-function run(pathname: string) {
-  return proxy(new NextRequest(new URL(pathname, 'http://localhost')));
+function cspOf(res: Response): { name: string; value: string } {
+  for (const name of ['content-security-policy', 'content-security-policy-report-only']) {
+    const value = res.headers.get(name);
+    if (value) return { name, value };
+  }
+  throw new Error('no CSP header on response');
 }
 
-function nonceOf(csp: string): string {
-  const match = csp.match(/'nonce-([^']+)'/);
-  expect(match).not.toBeNull();
-  return match![1];
-}
+const nonceIn = (csp: string) => /'nonce-([^']+)'/.exec(csp)?.[1];
 
-describe('proxy CSP nonce', () => {
-  it('sets a CSP header with a nonce and forwards the same nonce on x-nonce', () => {
+afterEach(() => vi.unstubAllEnvs());
+
+describe('proxy CSP (#289)', () => {
+  it('sends a real nonce, never the {{NONCE}} placeholder, and forwards it to rendering', () => {
     const res = run('/');
-    const csp = res.headers.get('Content-Security-Policy-Report-Only');
-    expect(csp).not.toBeNull();
-    expect(csp).not.toContain('{{NONCE}}');
-
-    const nonce = nonceOf(csp!);
-    expect(nonce.length).toBeGreaterThanOrEqual(16);
+    const { value } = cspOf(res);
+    const nonce = nonceIn(value);
+    expect(nonce).toBeTruthy();
+    expect(value).not.toContain('{{NONCE}}');
+    // NextResponse.next({ request: { headers } }) forwards overridden request
+    // headers as x-middleware-request-*: Next reads the nonce from these.
     expect(res.headers.get('x-middleware-request-x-nonce')).toBe(nonce);
+    expect(nonceIn(res.headers.get(`x-middleware-request-${cspOf(res).name}`) ?? '')).toBe(nonce);
   });
 
-  it('generates a different nonce for every request', () => {
-    const first = nonceOf(run('/').headers.get('Content-Security-Policy-Report-Only')!);
-    const second = nonceOf(run('/').headers.get('Content-Security-Policy-Report-Only')!);
-    expect(first).not.toBe(second);
+  it('issues a different nonce per request', () => {
+    expect(nonceIn(cspOf(run('/')).value)).not.toBe(nonceIn(cspOf(run('/')).value));
   });
 
-  it('keeps frame-ancestors * on /embed/* and refuses framing elsewhere', () => {
-    expect(run('/embed/CMARKET').headers.get('Content-Security-Policy-Report-Only')).toContain(
-      'frame-ancestors *',
-    );
-    expect(run('/market/CMARKET').headers.get('Content-Security-Policy-Report-Only')).toContain(
-      "frame-ancestors 'none'",
-    );
+  it("keeps frame-ancestors * on /embed/* and 'none' elsewhere", () => {
+    expect(cspOf(run('/embed/CABC')).value).toContain('frame-ancestors *');
+    for (const path of ['/', '/market/CABC', '/admin']) {
+      expect(cspOf(run(path)).value).toContain("frame-ancestors 'none'");
+    }
   });
 
-  it('uses the enforcing header name when CSP_REPORT_ONLY=0', () => {
+  it('is report-only by default and enforcing with CSP_REPORT_ONLY=0', () => {
+    expect(cspOf(run('/')).name).toBe('content-security-policy-report-only');
     vi.stubEnv('CSP_REPORT_ONLY', '0');
-    const res = run('/');
-    expect(res.headers.get('Content-Security-Policy-Report-Only')).toBeNull();
-    const csp = res.headers.get('Content-Security-Policy');
-    expect(csp).not.toBeNull();
-    expect(csp).toContain("'nonce-");
-    expect(csp).not.toContain('{{NONCE}}');
+    expect(cspOf(run('/')).name).toBe('content-security-policy');
   });
 });

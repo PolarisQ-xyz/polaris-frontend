@@ -58,13 +58,6 @@ export function Hero() {
                 <span className="text-xs font-semibold uppercase tracking-wide text-[var(--faint)]">
                   XLM/USD · example
                 </span>
-                <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--yes)]">
-                  <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--yes)] opacity-60" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--yes)]" />
-                  </span>
-                  Live odds
-                </span>
               </div>
 
               <h2 className="text-lg font-semibold leading-snug">Will XLM be ≥ $0.65 by Friday?</h2>

@@ -1,13 +1,30 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { api, messageFromApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import { useAdminKey } from '@/lib/admin-key-provider';
-import { Button } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
 import { BarList } from '@/components/admin/bar-list';
-import { stroopsToXlm } from '@/lib/format';
+import { statusLabel, stroopsToXlm } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
+
+/**
+ * Relabels raw backend status keys to their customer-facing names. Counts are
+ * summed per label because two raw statuses can share one (e.g. `pending` and
+ * `settling` both read "Settling"), and `BarList` keys rows by label.
+ */
+function statusBarItems(counts: Record<string, number>) {
+  const byLabel = new Map<string, number>();
+  for (const [status, count] of Object.entries(counts)) {
+    const label = statusLabel(status);
+    byLabel.set(label, (byLabel.get(label) ?? 0) + count);
+  }
+  return Array.from(byLabel, ([label, value]) => ({
+    label,
+    value,
+    formattedValue: value.toString(),
+  }));
+}
 
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
@@ -30,14 +47,7 @@ export default function AdminOverviewPage() {
 
   // A failed background refetch keeps showing the last good data.
   if (error && !data && !isLoading) {
-    return (
-      <div role="alert" className="space-y-3">
-        <p className="text-sm text-[var(--no)] break-all">{messageFromApiError(error)}</p>
-        <Button size="sm" variant="outline" onClick={() => void refetch()}>
-          Retry
-        </Button>
-      </div>
-    );
+    return <AdminQueryError error={error} onRetry={() => void refetch()} />;
   }
 
   if (isLoading || !data) {
@@ -70,13 +80,7 @@ export default function AdminOverviewPage() {
         <Card>
           <CardBody>
             <h2 className="mb-3 text-sm font-semibold">Markets by status</h2>
-            <BarList
-              items={Object.entries(data.marketsByStatus).map(([status, count]) => ({
-                label: status,
-                value: count,
-                formattedValue: count.toString(),
-              }))}
-            />
+            <BarList items={statusBarItems(data.marketsByStatus)} />
           </CardBody>
         </Card>
         <Card>
@@ -85,13 +89,7 @@ export default function AdminOverviewPage() {
             {Object.keys(data.perpetualsByStatus).length === 0 ? (
               <p className="text-xs text-[var(--faint)]">No perpetuals yet.</p>
             ) : (
-              <BarList
-                items={Object.entries(data.perpetualsByStatus).map(([status, count]) => ({
-                  label: status,
-                  value: count,
-                  formattedValue: count.toString(),
-                }))}
-              />
+              <BarList items={statusBarItems(data.perpetualsByStatus)} />
             )}
           </CardBody>
         </Card>
