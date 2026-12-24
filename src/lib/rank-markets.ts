@@ -8,6 +8,8 @@ import type { WatchedMarket } from './api';
  * README's "what's left" list). Closed markets never rank; the homepage
  * only ever features something a visitor can actually trade.
  */
-export function rankMarkets(markets: WatchedMarket[]): WatchedMarket[] {
-  return markets.filter((m) => m.status === 'watching').sort((a, b) => a.expiry - b.expiry);
+export function rankMarkets(markets: WatchedMarket[], nowMs = Date.now()): WatchedMarket[] {
+  return markets
+    .filter((m) => m.status === 'watching' && m.expiry * 1000 > nowMs)
+    .sort((a, b) => a.expiry - b.expiry);
 }

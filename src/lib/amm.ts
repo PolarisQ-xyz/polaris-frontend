@@ -42,6 +42,48 @@ export function estimateBuyOut(
 }
 
 /**
+ * Mirrors the contract's pool-depth guard on `buy`: the bonus shares
+ * (`amount_out`) must stay strictly below half of the pool reserve on the
+ * output side, otherwise the contract reverts with `PoolDepthExceeded`.
+ */
+export function exceedsPoolDepth(
+  prediction: 'Yes' | 'No',
+  collateralAmount: bigint,
+  poolYes: bigint,
+  poolNo: bigint,
+  feeBps: number,
+): boolean {
+  const reserveOut = prediction === 'Yes' ? poolYes : poolNo;
+  const amountOut = estimateBuyOut(prediction, collateralAmount, poolYes, poolNo, feeBps);
+  return amountOut * 2n >= reserveOut;
+}
+
+/**
+ * Largest `collateralAmount` (in stroops) that `exceedsPoolDepth` still
+ * accepts for this pool. Found by search over the exact integer swap math,
+ * so it stays consistent with the contract's floor division rather than
+ * an approximate closed form. Returns 0n if even the smallest amount is over.
+ */
+export function maxPoolDepthCollateral(
+  prediction: 'Yes' | 'No',
+  poolYes: bigint,
+  poolNo: bigint,
+  feeBps: number,
+): bigint {
+  const exceeds = (amount: bigint) => exceedsPoolDepth(prediction, amount, poolYes, poolNo, feeBps);
+  if (exceeds(1n)) return 0n;
+  let hi = 1n;
+  while (!exceeds(hi)) hi *= 2n;
+  let lo = hi / 2n;
+  while (hi - lo > 1n) {
+    const mid = (lo + hi) / 2n;
+    if (exceeds(mid)) hi = mid;
+    else lo = mid;
+  }
+  return lo;
+}
+
+/**
  * Applies a slippage tolerance (in bps, e.g. 200 = 2%) to an estimate to
  * get a `min_*_out` floor: if the actual on-chain result is worse than
  * this by the time the transaction lands, the call reverts instead of

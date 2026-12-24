@@ -7,7 +7,7 @@ import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_LABELS, formatStroops } from '@/li
 const EXAMPLE_STROOPS = 123_456_789n;
 
 export default function SettingsPage() {
-  const { currency, setCurrency, xlmUsdCents } = useDisplayCurrency();
+  const { currency, setCurrency, xlmUsdCents, rateStatus } = useDisplayCurrency();
 
   return (
     <div>
@@ -19,7 +19,7 @@ export default function SettingsPage() {
           <fieldset>
             <legend className="mb-1 text-sm font-semibold">Display currency</legend>
             <p className="mb-3 text-xs text-[var(--muted)]">
-              How balances and payouts are shown. Trades always settle in XLM; USD is an estimate from the
+              How balances and payouts are shown. Stake inputs and settlement stay in XLM. USD is an estimate from the
               live XLM/USD price.
             </p>
             <div className="space-y-2">
@@ -39,6 +39,12 @@ export default function SettingsPage() {
             <p className="mt-4 text-xs text-[var(--muted)]">
               Preview: <span className="font-mono">{formatStroops(EXAMPLE_STROOPS, currency, xlmUsdCents)}</span>
             </p>
+            {currency === 'usd' && rateStatus === 'loading' && (
+              <p className="mt-1 text-xs text-[var(--muted)]">Loading USD rate…</p>
+            )}
+            {currency === 'usd' && rateStatus === 'unavailable' && (
+              <p className="mt-1 text-xs text-[var(--muted)]">USD rate unavailable, showing XLM.</p>
+            )}
           </fieldset>
         </CardBody>
       </Card>

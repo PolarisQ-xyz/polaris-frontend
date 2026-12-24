@@ -11,7 +11,7 @@ const FEATURES: { title: string; body: string; icon: React.ReactNode }[] = [
   },
   {
     title: 'Live AMM pricing',
-    body: 'Odds move with every trade, and you can exit a position before expiry — not just hold to resolution.',
+    body: 'Odds move with every trade, and each position settles at expiry.',
     icon: (
       <path
         d="M3 17l6-6 4 4 8-8M21 7v6h-6"

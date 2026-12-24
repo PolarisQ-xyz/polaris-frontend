@@ -33,6 +33,19 @@ function AdminGate({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // A separate component so its draft state unmounts with it: after "Sign
+  // out" the gate comes back with an empty field, not the key just dropped.
+  return <KeyGate />;
+}
+
+function KeyGate() {
+  const { adminKey, setAdminKey, status } = useAdminKey();
+  // A local draft, submitted explicitly, rather than binding the input
+  // straight to `adminKey`: the provider's probe effect fires on every
+  // `adminKey` change, so binding directly would fire one request per
+  // keystroke while typing instead of once on submit.
+  const [draft, setDraft] = useState('');
+
   // Automatically re-checking a key already in sessionStorage from a prior
   // visit — show a quiet loading state, not an empty form flashing in.
   if (status === 'checking' && !draft) {
@@ -62,6 +75,11 @@ function AdminGate({ children }: { children: React.ReactNode }) {
             <Input
               id="admin-key"
               type="password"
+              autoComplete="off"
+              data-1p-ignore
+              data-lpignore="true"
+              aria-invalid={rejected}
+              aria-describedby={rejected ? 'admin-key-error' : undefined}
               autoFocus
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

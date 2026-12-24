@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { buildEmbedSnippet } from '@/lib/embed-snippet';
 
 /**
  * Generates the `<iframe>` snippet for a market's embeddable widget
@@ -65,23 +66,7 @@ export function EmbedCodeButton({ contractId }: { contractId: string }) {
   // Only read window once the panel is open (always post-hydration), so the
   // server and first client render match.
   const origin = open ? window.location.origin : '';
-  const snippet = `<iframe
-  id="polaris-${contractId}"
-  src="${origin}/embed/${contractId}"
-  width="360" height="420"
-  style="border:0;border-radius:16px;overflow:hidden"
-  title="Polaris market"
-  sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms"
-  referrerpolicy="strict-origin-when-cross-origin"
-  loading="lazy"
-></iframe>
-<script>
-  window.addEventListener('message', function (e) {
-    if (e.origin !== '${origin}' || !e.data || e.data.type !== 'polaris:resize') return;
-    var f = document.getElementById('polaris-${contractId}');
-    if (f && typeof e.data.height === 'number') f.style.height = e.data.height + 'px';
-  });
-</script>`;
+  const snippet = buildEmbedSnippet({ origin, contractId });
 
   return (
     <div>
@@ -100,7 +85,7 @@ export function EmbedCodeButton({ contractId }: { contractId: string }) {
             {copied ? 'Copied' : 'Copy'}
           </Button>
           {copyFailed && (
-            <p className="text-xs text-[var(--danger)]" role="alert">
+            <p className="text-xs text-[var(--no)]" role="alert">
               Couldn&apos;t copy — select the code manually
             </p>
           )}
