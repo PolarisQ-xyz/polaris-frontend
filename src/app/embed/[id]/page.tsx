@@ -21,7 +21,7 @@ import {
   isTradable,
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
-import { buyQuote } from '@/lib/amm';
+import { buyQuote, exceedsPoolDepth, maxPoolDepthCollateral } from '@/lib/amm';
 import { useCountdown } from '@/lib/use-countdown';
 import type { MarketStatus } from '@/lib/portfolio';
 import { useNextRound } from '@/lib/use-next-round';
