@@ -1,6 +1,48 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
-import { invalidateAfterTrade } from './query-keys';
+import { invalidateAfterTrade, qk } from './query-keys';
+
+const SRC = join(__dirname, '..');
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+describe('qk factories', () => {
+  it('ticker is keyed by feed id', () => {
+    expect(qk.ticker(7)).toEqual(['ticker', 7]);
+    expect(qk.ticker(undefined)).toEqual(['ticker', undefined]);
+  });
+
+  it('admin.all is a prefix of every admin key', () => {
+    const prefix = qk.admin.all();
+    expect(prefix).toEqual(['admin']);
+    for (const make of Object.values(qk.admin) as ((key: string) => readonly unknown[])[]) {
+      expect(make('k').slice(0, prefix.length)).toEqual(prefix);
+    }
+  });
+});
+
+describe('raw query keys guard (#288)', () => {
+  it('no raw array query key exists outside query-keys.ts', () => {
+    const offenders = sourceFiles(SRC)
+      .filter((file) => !file.endsWith(join('lib', 'query-keys.ts')))
+      .flatMap((file) =>
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .flatMap((line, i) =>
+            /\bqueryKey\s*:\s*\[/.test(line) ? [`${relative(SRC, file)}:${i + 1}`] : [],
+          ),
+      );
+    expect(offenders, 'use a qk.* factory from @/lib/query-keys').toEqual([]);
+  });
+});
 
 function keysInvalidated(args: Parameters<typeof invalidateAfterTrade>[1]) {
   const invalidateQueries = vi.fn().mockResolvedValue(undefined);

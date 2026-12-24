@@ -1,15 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { createLocalStorageStore } from './local-storage-store';
 
 /** localStorage key for the market watchlist (#45): a JSON array of market contract ids. */
 export const WATCHLIST_KEY = 'polaris.watchlist';
 
-/** Storage can be unavailable or hold junk; anything unreadable is an empty watchlist. */
-export function readWatchlist(storage?: Pick<Storage, 'getItem'>): string[] {
+/** Stored data can be missing or junk; anything unreadable is an empty watchlist. */
+export function parseWatchlist(raw: string | null): string[] {
   try {
-    const raw = (storage ?? window.localStorage).getItem(WATCHLIST_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     return Array.from(new Set(parsed.filter((id): id is string => typeof id === 'string')));
+  } catch {
+    return [];
+  }
+}
+
+/** Storage can be unavailable or hold junk; anything unreadable is an empty watchlist. */
+export function readWatchlist(storage?: Pick<Storage, 'getItem'>): string[] {
+  try {
+    return parseWatchlist((storage ?? window.localStorage).getItem(WATCHLIST_KEY));
   } catch {
     return [];
   }
@@ -28,24 +37,26 @@ export function toggleWatchlistId(ids: string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 }
 
-export function useWatchlist() {
-  // Empty on first render, restored after mount, so server and client markup match.
-  const [ids, setIds] = useState<string[]>([]);
+const watchlistStore = createLocalStorageStore(WATCHLIST_KEY);
 
-  useEffect(() => {
-    setIds(readWatchlist());
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === WATCHLIST_KEY) setIds(readWatchlist());
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+/**
+ * The persisted watchlist. Empty during SSR and hydration (so server and
+ * client markup match), then the stored list. Stays in sync with other tabs
+ * through the `storage` event; see `local-storage-store.ts`.
+ */
+export function useWatchlist() {
+  const raw = useSyncExternalStore(
+    watchlistStore.subscribe,
+    watchlistStore.getSnapshot,
+    watchlistStore.getServerSnapshot,
+  );
+  const ids = useMemo(() => parseWatchlist(raw), [raw]);
 
   const toggle = useCallback((id: string) => {
-    // Re-read so a toggle in another tab isn't overwritten by stale state.
-    const next = toggleWatchlistId(readWatchlist(), id);
-    writeWatchlist(next);
-    setIds(next);
+    // Read the store, not `ids`, so a toggle made in another tab since the
+    // last render isn't overwritten by stale state.
+    const next = toggleWatchlistId(parseWatchlist(watchlistStore.getSnapshot()), id);
+    watchlistStore.set(JSON.stringify(next));
   }, []);
 
   const isWatched = useCallback((id: string) => ids.includes(id), [ids]);

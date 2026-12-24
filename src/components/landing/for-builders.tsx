@@ -1,12 +1,23 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { buildEmbedSnippet } from '@/lib/embed-snippet';
 import { Reveal } from './reveal';
 
-const SNIPPET = `<iframe
-  src="https://polaris.app/embed/<market-id>"
-  width="360"
-  height="420"
-></iframe>`;
+// Before mount there is no window; show a clearly-marked placeholder so the
+// server and first client render match. After mount, the real deployment origin
+// is filled in so the copied snippet points at the site the visitor is on.
+const PLACEHOLDER_ORIGIN = 'https://<polaris-origin>';
 
 export function ForBuilders() {
+  const [origin, setOrigin] = useState(PLACEHOLDER_ORIGIN);
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+
+  const snippet = buildEmbedSnippet({ origin, contractId: '<market-id>' });
+
   return (
     <section className="border-y border-[var(--line)] bg-[var(--surface-2)]/40">
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-24 sm:px-8 lg:grid-cols-2 lg:items-center">
@@ -30,7 +41,7 @@ export function ForBuilders() {
               <span className="h-2.5 w-2.5 rounded-full bg-[var(--yes)]/60" />
             </div>
             <pre className="p-4 text-sm leading-relaxed">
-              <code>{SNIPPET}</code>
+              <code>{snippet}</code>
             </pre>
           </div>
         </Reveal>
