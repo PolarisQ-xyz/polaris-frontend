@@ -9,7 +9,7 @@ import { useState } from 'react';
  * queries don't refetch on tab focus. Focus refetch still respects the
  * query's `staleTime`, so it won't cause a refetch storm.
  */
-export const refetchOnFocus = { refetchOnWindowFocus: true } as const;
+export const liveQueryOptions = { refetchOnWindowFocus: true } as const;
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
   const [client] = useState(

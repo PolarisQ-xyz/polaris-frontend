@@ -1,9 +1,10 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, messageFromApiError } from '@/lib/api';
 import { useAdminKey } from '@/lib/admin-key-provider';
 import { Card, CardBody } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { BarList } from '@/components/admin/bar-list';
 import { AdminQueryError } from '@/components/admin/admin-query-error';
 import { stroopsToXlm, shortAddress } from '@/lib/format';

@@ -51,6 +51,13 @@ export function getButton(label: string): HTMLButtonElement {
   return button;
 }
 
+/** Like `getButton`, but returns `undefined` when absent — for asserting that a button is not rendered. */
+export function queryButton(label: string): HTMLButtonElement | undefined {
+  return Array.from(document.querySelectorAll('button')).find(
+    (el) => el.textContent?.trim() === label,
+  );
+}
+
 export async function click(el: Element | null) {
   if (!el) throw new Error('click: element not found');
   await act(async () => {

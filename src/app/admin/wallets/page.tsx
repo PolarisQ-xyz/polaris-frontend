@@ -76,7 +76,7 @@ export default function AdminWalletsPage() {
                       <button
                         type="button"
                         onClick={() => toggleRevealed(w.address)}
-                        className="text-xs text-[var(--faint)] underline hover:text-[var(--fg)]"
+                        className="text-xs text-[var(--faint)] underline hover:text-[var(--ink)]"
                         aria-label={revealed.has(w.address) ? 'Hide email' : 'Reveal email'}
                       >
                         {revealed.has(w.address) ? 'Hide' : 'Reveal'}
