@@ -12,7 +12,7 @@ import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/ui/button';
 import { stroopsToXlm, xlmToStroops, shortAddress } from '@/lib/format';
 import { redeemableValue } from '@/lib/portfolio';
-import { buyQuote } from '@/lib/amm';
+import { buyQuote, exceedsPoolDepth, maxPoolDepthCollateral } from '@/lib/amm';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
 import { feeReserveFor } from '@/lib/wallet-reserve';
 

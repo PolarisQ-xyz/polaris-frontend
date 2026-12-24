@@ -15,7 +15,7 @@ import { ResultReveal } from '@/components/result-reveal';
 import { stroopsToXlm, xlmToStroops, shortAddress, isPollableStatus, isTradable, RESOLUTION_POLL_MS } from '@/lib/format';
 import { useCountdown } from '@/lib/use-countdown';
 import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
-import { buyQuote } from '@/lib/amm';
+import { buyQuote, exceedsPoolDepth, maxPoolDepthCollateral } from '@/lib/amm';
 import { useNextRound } from '@/lib/use-next-round';
 import { isValidRolloverPredecessor } from '@/lib/rollover';
 import { feeReserveFor } from '@/lib/wallet-reserve';
