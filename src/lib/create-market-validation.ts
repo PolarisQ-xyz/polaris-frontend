@@ -1,5 +1,5 @@
 /**
- * Client-side validation for the `/create` grace period and fee fields
+ * Client-side validation for the `/admin/create` grace period and fee fields
  * (#99, #100). `Number('')` is `0` and `Number('abc')` is `NaN` — which
  * `JSON.stringify` sends as `null` — so the raw inputs are checked as strings
  * before any conversion, and nothing is submitted unless every field passes.
