@@ -41,7 +41,10 @@ export default function AdminMarketsPage() {
 
   const [filter, setFilter] = useState<FilterKey>('attention');
 
-  const { data: markets, isLoading } = useQuery({ queryKey: qk.markets.list(), queryFn: api.listMarkets });
+  const { data: markets, isLoading, error: loadError } = useQuery({
+    queryKey: qk.markets.list(),
+    queryFn: api.listMarkets,
+  });
 
   async function act(action: 'settle' | 'cancel', contractId: string) {
     setBusyId(contractId);
@@ -91,8 +94,8 @@ export default function AdminMarketsPage() {
 
       {isLoading ? (
         <p className="text-sm text-[var(--ink-soft)]">Loading markets…</p>
-      ) : error ? (
-        <p className="text-sm text-[var(--no)]">{error}</p>
+      ) : loadError ? (
+        <p className="text-sm text-[var(--no)] break-all">{messageFromApiError(loadError)}</p>
       ) : visibleMarkets.length === 0 ? (
         <p className="text-sm text-[var(--ink-soft)]">No markets match this filter.</p>
       ) : (

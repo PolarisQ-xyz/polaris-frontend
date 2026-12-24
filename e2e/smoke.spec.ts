@@ -12,6 +12,7 @@ const routes = [
   '/docs',
   '/welcome',
   '/create',
+  '/admin/create',
   '/admin',
   `/embed/${MARKET_ID}`,
 ];
