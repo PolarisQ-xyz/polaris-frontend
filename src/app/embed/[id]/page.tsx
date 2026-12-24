@@ -6,19 +6,22 @@ import { api, messageFromApiError } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { callAsWallet } from '@/lib/freighter-wallet';
 import { Card, CardBody } from '@/components/ui/card';
+import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/ui/button';
 import { OddsBar } from '@/components/odds-bar';
 import { AuthControls } from '@/components/auth-controls';
 import { ResultReveal } from '@/components/result-reveal';
 import {
-  centsToUsd,
+  marketQuestion,
   statusLabel,
   stroopsToXlm,
   xlmToStroops,
   shortAddress,
   isPollableStatus,
+  isTradable,
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
+import { useCountdown } from '@/lib/use-countdown';
 import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
 import type { MarketStatus } from '@/lib/portfolio';
 import { useNextRound } from '@/lib/use-next-round';
@@ -93,6 +96,8 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
     queryFn: () => api.getMarket(id),
     refetchInterval: (query) => (isPollableStatus(query.state.data?.status) ? RESOLUTION_POLL_MS : false),
   });
+  // Re-renders at expiry so `isTradable` flips to closed without waiting for a refetch.
+  useCountdown(market?.status === 'watching' ? market.expiry : undefined);
   const { data: price } = useQuery({
     queryKey: qk.market.price(id),
     queryFn: () => api.getPrice(id),
@@ -137,10 +142,11 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
     }
   }, [wallet]);
 
-  // polaris:resolved — fired once the embedded market resolves.
+  // polaris:resolved — fired once the embedded market resolves. WatchedMarket
+  // never reports 'resolved'; the terminal states are 'settled' and 'cancelled'.
   const wasResolved = useRef(false);
   useEffect(() => {
-    if (market && market.status === 'resolved' && !wasResolved.current) {
+    if (market && (market.status === 'settled' || market.status === 'cancelled') && !wasResolved.current) {
       wasResolved.current = true;
       postToHost('polaris:resolved');
     }
@@ -162,9 +168,11 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
     return <div className="p-4 text-sm text-[var(--muted)]">Loading…</div>;
   }
 
-  const isOpen = market.status === 'watching';
+  const isOpen = isTradable(market);
   const pos = position ? { yes: BigInt(position.yes), no: BigInt(position.no) } : null;
   const onChainStatus = (state?.status ?? null) as MarketStatus | null;
+  const hasPosition = !!pos && (pos.yes > 0n || pos.no > 0n);
+  const showResult = !isOpen && hasPosition && onChainStatus !== null && onChainStatus !== 'Open';
 
   async function handleTrade() {
     if (!state || !fee) return;
@@ -187,7 +195,9 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
         collateral_amount: stroops.toString(),
         min_shares_out: minSharesOut.toString(),
       });
+      if (!txHash) throw new Error('Trade confirmation did not include a transaction hash.');
       setTxResult(txHash);
+      postToHost('polaris:trade', { side: side.toLowerCase(), txHash });
       await invalidateAfterTrade(queryClient, { kind: 'market', id, address: activeWallet.address });
     } catch (err) {
       setTxError(messageFromApiError(err));
@@ -205,35 +215,31 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
               href={openInPolarisHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--fg)]"
+              className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
             >
               <LogoMark className="h-4 w-4" />
               Polaris
             </a>
-            <AuthControls />
+            {wallet && <AuthControls compact />}
           </div>
 
           <div className="space-y-1">
-            <h1 className="text-base font-semibold leading-snug">{market.question}</h1>
+            <h1 className="text-base font-semibold leading-snug">{marketQuestion(market)}</h1>
             <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
               <span>{statusLabel(market.status)}</span>
-              {price && <span>· {centsToUsd(price.yesCents)} Yes</span>}
             </div>
           </div>
 
-          {state && (
-            <OddsBar
-              poolYes={BigInt(state.poolYes)}
-              poolNo={BigInt(state.poolNo)}
-            />
-          )}
+          {price && <OddsBar yesBps={price.yesBps} noBps={price.noBps} />}
 
-          {market.status === 'resolved' && state && (
+          {/* #304: the successor link goes through ResultReveal's `nextRoundHref`;
+              `WatchedMarket` has no `label`, so there is no separate notice. */}
+          {showResult && pos && onChainStatus && (
             <ResultReveal
-              market={market}
-              state={state}
+              compact
+              status={onChainStatus}
               position={pos}
-              onChainStatus={onChainStatus}
+              nextRoundHref={nextRound ? `/embed/${nextRound.contractId}` : undefined}
             />
           )}
 
@@ -266,7 +272,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+                className="w-full rounded-md border border-[var(--line)] bg-transparent px-3 py-2 text-sm"
                 placeholder="Amount (XLM)"
               />
 
@@ -282,7 +288,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
                 </Button>
               ) : showEmailFallback ? (
                 <div className="space-y-2">
-                  <AuthControls />
+                  <AuthControls compact initialEmail />
                   {emailSessionBlocked && (
                     <p className="text-xs text-[var(--muted)]">
                       Your browser blocked the session cookie inside this embed.{' '}
@@ -305,21 +311,20 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
               )}
 
               {walletError && !wallet && (
-                <p className="text-xs text-[var(--danger)]">{walletError}</p>
+                <>
+                  <p className="text-xs text-[var(--no)]">{walletError}</p>
+                  {!showEmailFallback && (
+                    <Button type="button" onClick={() => setPreferEmail(true)}>Try email instead</Button>
+                  )}
+                </>
               )}
-              {txError && <p className="text-xs text-[var(--danger)]">{txError}</p>}
+              {txError && <p className="text-xs text-[var(--no)]">{txError}</p>}
               {txResult && (
                 <p className="text-xs text-[var(--muted)]">
                   Trade submitted: {shortAddress(txResult)}
                 </p>
               )}
             </div>
-          )}
-
-          {nextRound && (
-            <p className="text-xs text-[var(--muted)]">
-              Next round opens {nextRound.label}
-            </p>
           )}
         </CardBody>
       </Card>

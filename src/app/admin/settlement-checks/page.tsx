@@ -1,10 +1,11 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, messageFromApiError } from '@/lib/api';
 import { useAdminKey } from '@/lib/admin-key-provider';
 import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { AdminQueryError } from '@/components/admin/admin-query-error';
 import { formatDateTime, shortAddress } from '@/lib/format';
 import type { SettlementCheck } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
@@ -13,11 +14,16 @@ const OUTCOME_TONE = { ok: 'yes', skipped: 'neutral', failed: 'no' } as const;
 
 export default function AdminSettlementChecksPage() {
   const { adminKey } = useAdminKey();
-  const { data, isLoading } = useQuery({
+  const { data, error, isLoading, refetch } = useQuery({
     queryKey: qk.admin.settlementChecks(adminKey),
     queryFn: () => api.getAdminSettlementChecks(adminKey),
     refetchInterval: 30_000,
   });
+
+  // A failed background refetch keeps showing the last good data.
+  if (error && !data && !isLoading) {
+    return <AdminQueryError error={error} onRetry={() => void refetch()} />;
+  }
 
   return (
     <div>
@@ -27,9 +33,9 @@ export default function AdminSettlementChecksPage() {
         — not just the failures.
       </p>
 
-      {isLoading ? (
+      {isLoading || !data ? (
         <p className="text-sm text-[var(--muted)]">Loading…</p>
-      ) : !data || data.checks.length === 0 ? (
+      ) : data.checks.length === 0 ? (
         <Card>
           <CardBody>
             <p className="text-sm font-semibold">No checks recorded — this is expected here, not a bug.</p>

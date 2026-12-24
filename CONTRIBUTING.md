@@ -67,7 +67,7 @@ Prefix the PR title with the area it touches:
 - `ui` — trade cards, market/perpetual pages, general components
 - `admin` — the admin dashboard (`app/admin/*`)
 - `embed` — the embeddable market widget
-- `wallet` — passkey/WebAuthn code (`lib/webauthn.ts`, `lib/passkey-wallet.ts`)
+- `wallet` — Freighter wallet and transaction-signing code (`src/lib/freighter-wallet.ts`, `src/lib/trade-args.ts`, `src/lib/wallet-provider.tsx`)
 - `docs` — README/comment-only changes, or the public `/docs` page
 - `test` — test-only changes
 - `ci` — workflow changes
@@ -88,9 +88,10 @@ refactor — not a mixture. Large, sprawling PRs are harder to review and
 more likely to sit unreviewed.
 
 **A higher bar applies to wallet/signing code and the math that mirrors
-on-chain logic** — `lib/webauthn.ts`, `lib/passkey-wallet.ts`, `lib/amm.ts`,
-and `lib/portfolio.ts`. This repo has already been bitten by exactly this
-class of bug once (`lib/portfolio.ts`'s redemption-math mirror drifted out
+on-chain logic** — `src/lib/freighter-wallet.ts`, `src/lib/trade-args.ts`,
+`src/lib/wallet-provider.tsx`, `src/lib/amm.ts`, and `src/lib/portfolio.ts`.
+This repo has already been bitten by exactly this
+class of bug once (`src/lib/portfolio.ts`'s redemption-math mirror drifted out
 of sync with a real contract fix — see the README's ["Testing"](./README.md#testing)
 section) — any PR touching this surface should include a test that would
 have caught the specific thing it fixes, not just pass the existing suite.
