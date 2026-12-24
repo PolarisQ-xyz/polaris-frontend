@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { byText, cleanup, click, flush, render } from '@/test/render';
-import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { buyQuote, estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
+import { stroopsToXlm } from '@/lib/format';
 
 vi.mock('@/lib/wallet-provider', () => ({ useWallet: vi.fn() }));
 vi.mock('@/lib/freighter-wallet', () => ({ callAsWallet: vi.fn() }));
@@ -45,7 +46,7 @@ const expectedBuyArgs = {
 };
 
 beforeEach(() => {
-  vi.mocked(api.getMarket).mockResolvedValue({ status: 'watching' } as never);
+  vi.mocked(api.getMarket).mockResolvedValue({ status: 'watching', expiry: Math.floor(Date.now() / 1000) + 3600 } as never);
   vi.mocked(api.getMarketState).mockImplementation(async (id: string) =>
     (id === 'OLD'
       ? { status: 'ResolvedYes', poolYes: '0', poolNo: '0' }
@@ -204,5 +205,26 @@ describe('TradeCard redeem', () => {
     const { container } = await mount();
     await flush();
     expect(byText(container, 'Redeem')).toBeNull();
+  });
+});
+
+describe('TradeCard payout preview (#249)', () => {
+  it('renders the payout and the slippage minimum as text, without a React child error', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setWallet(WALLET);
+    const { container } = await mount();
+    // The preview needs the market, state and fee queries; under a loaded test run they can
+    // take a few ticks to settle.
+    for (let i = 0; i < 20 && !(container.textContent ?? '').includes('You get'); i++) await flush();
+    const quote = buyQuote('Yes', STAKE, { poolYes: POOL_YES, poolNo: POOL_NO }, FEE_BPS);
+    const text = container.textContent ?? '';
+    expect(text).toMatch(/You get .+ if YES\s*wins/);
+    expect(text).toContain('At least');
+    expect(text).toContain(stroopsToXlm(quote.minReceived.toString()).split('.')[0]);
+    expect(text).not.toContain('[object Object]');
+    expect(
+      consoleError.mock.calls.some((args) => String(args[0]).includes('Objects are not valid as a React child')),
+    ).toBe(false);
+    consoleError.mockRestore();
   });
 });
