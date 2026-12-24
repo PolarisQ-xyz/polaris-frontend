@@ -46,7 +46,7 @@ const expectedBuyArgs = {
 };
 
 beforeEach(() => {
-  vi.mocked(api.getMarket).mockResolvedValue({ status: 'watching' } as never);
+  vi.mocked(api.getMarket).mockResolvedValue({ status: 'watching', expiry: Math.floor(Date.now() / 1000) + 3600 } as never);
   vi.mocked(api.getMarketState).mockImplementation(async (id: string) =>
     (id === 'OLD'
       ? { status: 'ResolvedYes', poolYes: '0', poolNo: '0' }
