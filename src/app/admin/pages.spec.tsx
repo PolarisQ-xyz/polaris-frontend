@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AdminOverviewPage from './page';
 import AdminWalletsPage from './wallets/page';
 import AdminMarketsPage from './markets/page';
+import AdminTreasuryPage from './treasury/page';
+import AdminFeeRevenuePage from './fee-revenue/page';
+import AdminSettlementChecksPage from './settlement-checks/page';
 import { byText, cleanup, click, render } from '@/test/render';
 
 const m = vi.hoisted(() => ({ query: {} as Record<string, unknown> }));
@@ -19,6 +22,9 @@ afterEach(cleanup);
 describe.each([
   ['overview', AdminOverviewPage],
   ['wallets', AdminWalletsPage],
+  ['treasury', AdminTreasuryPage],
+  ['fee revenue', AdminFeeRevenuePage],
+  ['settlement checks', AdminSettlementChecksPage],
 ])('admin %s', (_name, Page) => {
   it('shows a failed fetch with a working retry', async () => {
     const refetch = vi.fn();
