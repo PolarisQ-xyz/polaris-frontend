@@ -213,7 +213,9 @@ describe('TradeCard payout preview (#249)', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     setWallet(WALLET);
     const { container } = await mount();
-    await flush();
+    // The preview needs the market, state and fee queries; under a loaded test run they can
+    // take a few ticks to settle.
+    for (let i = 0; i < 20 && !(container.textContent ?? '').includes('You get'); i++) await flush();
     const quote = buyQuote('Yes', STAKE, { poolYes: POOL_YES, poolNo: POOL_NO }, FEE_BPS);
     const text = container.textContent ?? '';
     expect(text).toMatch(/You get .+ if YES\s*wins/);
