@@ -39,8 +39,8 @@ describe('validateFeeFields', () => {
     }
   });
 
-  it('rejects fees above 10000 bps (#100)', () => {
-    const result = validateFeeFields({ ...valid, baseFeeBps: '15000', minFeeBps: '10001' });
+  it('rejects fees above 1000 bps, matching the oracle DTO (#345)', () => {
+    const result = validateFeeFields({ ...valid, baseFeeBps: '1001', minFeeBps: '1001' });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors.baseFeeBps).toMatch(String(MAX_FEE_BPS));
@@ -48,8 +48,8 @@ describe('validateFeeFields', () => {
     }
   });
 
-  it('accepts the boundaries 0 ≤ min = base = 10000 and min = 0', () => {
-    expect(validateFeeFields({ ...valid, baseFeeBps: '10000', minFeeBps: '10000' }).ok).toBe(true);
+  it('accepts the boundaries 0 ≤ min = base = 1000 and min = 0', () => {
+    expect(validateFeeFields({ ...valid, baseFeeBps: '1000', minFeeBps: '1000' }).ok).toBe(true);
     expect(validateFeeFields({ ...valid, baseFeeBps: '0', minFeeBps: '0' }).ok).toBe(true);
   });
 

@@ -1,12 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+// useLayoutEffect runs before paint on the client, so the hidden state is
+// applied before the first frame; on the server it is a no-op.
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /**
- * Fades + lifts a section in as it enters the viewport. Respects
- * prefers-reduced-motion (renders visible immediately, no animation) and
- * unobserves after the first reveal — this is a one-time entrance, not a
- * repeating scroll gimmick.
+ * Fades + lifts a section in as it enters the viewport. Content is visible
+ * by default (server HTML and no-JS), and only hidden after mount when the
+ * entrance animation will actually run. Respects prefers-reduced-motion
+ * (never hidden, no animation) and unobserves after the first reveal — this
+ * is a one-time entrance, not a repeating scroll gimmick.
  */
 export function Reveal({
   children,
@@ -18,28 +23,23 @@ export function Reveal({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  // Initial state is identical on server and client, so there is no hydration
+  // mismatch. 'shown' is the no-JS and reduced-motion state.
+  const [phase, setPhase] = useState<'shown' | 'pending'>('shown');
 
-  useEffect(() => {
-    // Deliberately NOT a lazy useState initializer, despite what the
-    // set-state-in-effect lint rule suggests: this section is
-    // server-rendered first (visible=false, matching what the server can
-    // know), and matchMedia is only readable client-side. Reading it in the
-    // initializer would make the client's first hydration pass render a
-    // different opacity/transform than the server did — a real hydration
-    // mismatch, not just an extra render.
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setVisible(true);
-      return;
-    }
+  useIsomorphicLayoutEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const el = ref.current;
     if (!el) return;
 
+    // Hide before first paint; this is the one state change that must happen
+    // in an effect because it depends on client-only matchMedia/layout.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPhase('pending');
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setVisible(true);
+          setPhase('shown');
           observer.unobserve(el);
         }
       },
@@ -49,13 +49,15 @@ export function Reveal({
     return () => observer.disconnect();
   }, []);
 
+  const hidden = phase === 'pending';
+
   return (
     <div
       ref={ref}
       className={className}
       style={{
-        opacity: visible ? 1 : 0,
-        transform: visible ? 'translateY(0)' : 'translateY(16px)',
+        opacity: hidden ? 0 : 1,
+        transform: hidden ? 'translateY(16px)' : 'translateY(0)',
         transition: `opacity 0.6s ease ${delayMs}ms, transform 0.6s ease ${delayMs}ms`,
       }}
     >

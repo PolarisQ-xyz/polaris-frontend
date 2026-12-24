@@ -1,13 +1,15 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { api, mutationErrorMessage } from '@/lib/api';
-import type { Market } from '@/lib/types';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, mutationErrorMessage, type WatchedMarket } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardBody } from '@/components/ui/card';
 import { cn } from '@/lib/cn';
-import { centsToUsd, shortAddress } from '@/lib/format';
+import { centsToUsd, shortAddress, statusLabel } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
+import { useAdminKey } from '@/lib/use-admin-key';
 
 type FilterKey = 'attention' | 'open' | 'closed' | 'all';
 
@@ -32,11 +34,17 @@ const FILTERS: { key: FilterKey; label: string; match: (market: WatchedMarket) =
 
 /** Relocated from `(app)/admin/page.tsx` verbatim (minus the admin-key input, now handled once by `admin/layout.tsx`'s gate) as part of the dashboard rebuild — see the other `admin/*` pages for what's actually new. */
 export default function AdminMarketsPage() {
+  const { adminKey } = useAdminKey();
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<FilterKey>('attention');
 
-  const { data: markets, isLoading } = useQuery({ queryKey: qk.markets.list(), queryFn: api.listMarkets });
+  const { data: markets, isLoading, error: loadError } = useQuery({
+    queryKey: qk.markets.list(),
+    queryFn: api.listMarkets,
+  });
 
   async function act(action: 'settle' | 'cancel', contractId: string) {
     setBusyId(contractId);
@@ -86,62 +94,48 @@ export default function AdminMarketsPage() {
 
       {isLoading ? (
         <p className="text-sm text-[var(--ink-soft)]">Loading markets…</p>
-      ) : error ? (
-        <p className="text-sm text-[var(--no)]">{error}</p>
+      ) : loadError ? (
+        <p className="text-sm text-[var(--no)] break-all">{messageFromApiError(loadError)}</p>
       ) : visibleMarkets.length === 0 ? (
         <p className="text-sm text-[var(--ink-soft)]">No markets match this filter.</p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleMarkets.map((market) => (
-            <li key={market.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="text-sm font-semibold">{market.question}</h2>
-                <Badge tone={market.lastError ? 'no' : market.status === 'pending' ? 'warn' : 'neutral'}>
-                  {market.status}
-                </Badge>
-              </div>
-              {market.lastError ? (
-                <p className="mt-2 text-xs text-[var(--no)]">{market.lastError}</p>
-              ) : null}
-            </li>
+        <div className="space-y-3">
+          {visibleMarkets.map((m) => (
+            <Card key={m.contractId}>
+              <CardBody className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-mono text-xs text-[var(--faint)]">{shortAddress(m.contractId)}</div>
+                  <div className="text-sm font-semibold">≥ {centsToUsd(m.strikePriceCents)}</div>
+                  {m.lastError && (
+                    <div className="mt-1 text-xs text-[var(--no)] max-w-md break-all">{m.lastError}</div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge tone={m.lastError ? 'no' : m.status === 'pending' ? 'warn' : 'neutral'}>
+                    {statusLabel(m.status)}
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busyId === m.contractId || !canSettle(m)}
+                    onClick={() => act('settle', m.contractId)}
+                  >
+                    Settle
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busyId === m.contractId || isTerminal(m)}
+                    onClick={() => act('cancel', m.contractId)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </CardBody>
+            </Card>
           ))}
-        </ul>
+        </div>
       )}
-
-      <div className="space-y-3">
-        {visibleMarkets.map((m) => (
-          <Card key={m.contractId}>
-            <CardBody className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="font-mono text-xs text-[var(--faint)]">{shortAddress(m.contractId)}</div>
-                <div className="text-sm font-semibold">≥ {centsToUsd(m.strikePriceCents)}</div>
-                {m.lastError && (
-                  <div className="mt-1 text-xs text-[var(--no)] max-w-md break-all">{m.lastError}</div>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge>{m.status}</Badge>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busyId === m.contractId || !canSettle(m)}
-                  onClick={() => act('settle', m.contractId)}
-                >
-                  Settle
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busyId === m.contractId || isTerminal(m)}
-                  onClick={() => act('cancel', m.contractId)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </CardBody>
-          </Card>
-        ))}
-      </div>
     </div>
   );
 }
