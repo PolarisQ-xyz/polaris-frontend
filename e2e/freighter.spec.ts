@@ -23,7 +23,8 @@ test('connect reject surfaces the rejection', async ({ page }) => {
   await installFreighter(page, { connect: 'reject' });
   await page.goto('/markets');
   await connectButton(page).click();
-  await expect(page.getByText('The user rejected this request.').first()).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'The user rejected this request.' }))
+    .toMatchAriaSnapshot(`- alert: The user rejected this request.`);
 });
 
 test('wrong network is refused', async ({ page }) => {

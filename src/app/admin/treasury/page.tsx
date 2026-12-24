@@ -1,19 +1,25 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, messageFromApiError } from '@/lib/api';
 import { useAdminKey } from '@/lib/admin-key-provider';
 import { Card, CardBody } from '@/components/ui/card';
+import { AdminQueryError } from '@/components/admin/admin-query-error';
 import { stroopsToXlm, shortAddress, formatDateTime } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
 
 export default function AdminTreasuryPage() {
   const { adminKey } = useAdminKey();
-  const { data, isLoading } = useQuery({
+  const { data, error, isLoading, refetch } = useQuery({
     queryKey: qk.admin.treasury(adminKey),
     queryFn: () => api.getAdminTreasury(adminKey),
     refetchInterval: 30_000,
   });
+
+  // A failed background refetch keeps showing the last good data.
+  if (error && !data && !isLoading) {
+    return <AdminQueryError error={error} onRetry={() => void refetch()} />;
+  }
 
   if (isLoading || !data) {
     return <p className="text-sm text-[var(--muted)]">Loading…</p>;

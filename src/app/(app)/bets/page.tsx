@@ -1,5 +1,7 @@
 'use client';
 
+import { useFormatStroops } from '@/lib/display-currency';
+
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useWallet } from '@/lib/wallet-provider';
@@ -8,6 +10,7 @@ import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AuthControls } from '@/components/auth-controls';
+import { RedeemableBanner } from '@/components/redeemable-banner';
 import { centsToUsd, stroopsToXlm } from '@/lib/format';
 import { didWin, markToMarket, redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { qk } from '@/lib/query-keys';
@@ -30,7 +33,10 @@ function PositionGate({
 }) {
   const { wallet } = useWallet();
   const { data: position } = useQuery({
-    queryKey: [kind === 'market' ? 'position' : 'perpetualPosition', contractId, wallet?.address],
+    queryKey:
+      kind === 'market'
+        ? qk.market.position(contractId, wallet?.address)
+        : qk.perpetual.position(contractId, wallet?.address),
     queryFn: () =>
       kind === 'market'
         ? api.getPosition(contractId, wallet!.address)
@@ -44,13 +50,14 @@ function PositionGate({
 }
 
 function PositionRow({ contractId }: { contractId: string }) {
+  const formatStroops = useFormatStroops();
   const { wallet } = useWallet();
   const { data: market } = useQuery({
-    queryKey: ['market', contractId],
+    queryKey: qk.market.detail(contractId),
     queryFn: () => api.getMarket(contractId),
   });
   const { data: state } = useQuery({
-    queryKey: ['state', contractId],
+    queryKey: qk.market.state(contractId),
     queryFn: () => api.getMarketState(contractId),
   });
   const { data: position } = useQuery({
@@ -81,21 +88,16 @@ function PositionRow({ contractId }: { contractId: string }) {
   return (
     <Link href={`/market/${contractId}`}>
       <Card className="transition-shadow hover:shadow-md">
-        {isRedeemable && (
-          <div className="flex items-center gap-1.5 rounded-t-[inherit] border-b border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-medium text-[var(--accent-ink)]">
-            <span>Redeemable position — click to claim</span>
-            <span aria-hidden="true">→</span>
-          </div>
-        )}
+        {isRedeemable && <RedeemableBanner />}
         <CardBody className="flex items-center justify-between">
           <div>
-            <div className="text-sm font-semibold">Will XLM be ≥ {centsToUsd(market.strikePriceCents)}?</div>
+            <div className="text-sm font-semibold">{marketQuestion(market)}</div>
             <div className="mt-1 text-xs text-[var(--muted)]">
-              {stroopsToXlm(pos.yes)} YES / {stroopsToXlm(pos.no)} NO
+              {formatStroops(pos.yes)} YES / {formatStroops(pos.no)} NO
             </div>
           </div>
           <div className="text-right">
-            <div className="text-sm font-semibold">{value === null ? '—' : `${stroopsToXlm(value)} XLM`}</div>
+            <div className="text-sm font-semibold">{value === null ? '—' : formatStroops(value)}</div>
             <div className="mt-1">
               {win === true && <Badge tone="yes">won</Badge>}
               {win === false && <Badge tone="no">lost</Badge>}
@@ -122,6 +124,7 @@ function PositionRow({ contractId }: { contractId: string }) {
  * open, or the fixed termination payout once closed.
  */
 function PerpetualPositionRow({ contractId }: { contractId: string }) {
+  const formatStroops = useFormatStroops();
   const { wallet } = useWallet();
   const { data: perpetual } = useQuery({
     queryKey: qk.perpetual.detail(contractId),
@@ -154,24 +157,26 @@ function PerpetualPositionRow({ contractId }: { contractId: string }) {
   // `redeemableValue` only knows the classic-market status union, so
   // `'Cancelled'` is the equivalent case here, not a re-derivation of the
   // same math.
+  const redeemable = isOpen ? 0n : redeemableValue('Cancelled', pos);
   const value = isOpen
     ? price
       ? markToMarket(pos, price.yesBps, price.noBps)
       : null
-    : redeemableValue('Cancelled', pos);
+    : redeemable;
 
   return (
     <Link href={`/perpetual/${contractId}`}>
       <Card className="transition-shadow hover:shadow-md">
+        {redeemable > 0n && <RedeemableBanner />}
         <CardBody className="flex items-center justify-between">
           <div>
             <div className="text-sm font-semibold">XLM/USD perpetual</div>
             <div className="mt-1 text-xs text-[var(--muted)]">
-              {stroopsToXlm(pos.yes)} YES / {stroopsToXlm(pos.no)} NO
+              {formatStroops(pos.yes)} YES / {formatStroops(pos.no)} NO
             </div>
           </div>
           <div className="text-right">
-            <div className="text-sm font-semibold">{value === null ? '—' : `${stroopsToXlm(value)} XLM`}</div>
+            <div className="text-sm font-semibold">{value === null ? '—' : formatStroops(value)}</div>
             <div className="mt-1">
               <Badge tone={isOpen ? 'accent' : 'neutral'}>{isOpen ? 'mark-to-market' : 'terminated'}</Badge>
             </div>

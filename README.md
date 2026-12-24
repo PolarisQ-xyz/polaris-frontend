@@ -122,12 +122,12 @@ Freighter to play.
 | `/perpetuals`                                                                                           | Perpetual market list                                     |
 | `/perpetual/[id]`                                                                                       | Perpetual detail + trade                                  |
 | `/bets`                                                                                                 | Portfolio                                                 |
-| `/create`                                                                                               | Admin-gated market creation                               |
 | `/docs`                                                                                                 | Public trust-model documentation                          |
 | `/embed/[id]`                                                                                           | Embeddable market widget (iframe target)                  |
 | `/welcome`                                                                                              | Onboarding                                                |
 | `/admin`                                                                                                | Admin dashboard home                                      |
 | `/admin/markets`, `/admin/perpetuals`                                                                   | Lifecycle actions (settle, cancel, terminate, checkpoint) |
+| `/admin/create`                                                                                         | Market creation (`/create` redirects here)                |
 | `/admin/fee-revenue`, `/admin/treasury`, `/admin/wallets`, `/admin/network`, `/admin/settlement-checks` | Read-only dashboard sections                              |
 
 ## Running locally
@@ -167,6 +167,19 @@ Two environment variables matter in production:
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_ORACLE_URL`     | The `polaris-oracle` API this app talks to                                                                                              |
 | `NEXT_PUBLIC_WEBAUTHN_RP_ID` | Must exactly match the deployed domain — WebAuthn's relying-party id is tied to it, and a mismatch silently breaks every passkey prompt |
+
+### Content Security Policy reporting
+
+Set `CSP_REPORT_URI` to an HTTPS collector you control before building the app.
+Leave it blank to omit reporting directives and the reporting endpoint header.
+Both the app and embedded widget send reports to the same collector. Configure
+it to accept legacy CSP reports and Reporting API batches. Avoid including
+credentials in the URL and limit access to reports, which may contain page URLs.
+
+Start with `CSP_REPORT_ONLY=1` (the default). On a preview deployment, check
+the response headers for both routes and inspect the collector while exercising
+wallet connection, trading and third-party embeds. Resolve unexpected violations
+before setting `CSP_REPORT_ONLY=0` and rebuilding to enforce the policy.
 
 ## Design notes
 
@@ -250,7 +263,8 @@ structural decisions worth knowing if you're extending this:
    key-entry screen, probing once per key change rather than once per
    navigation. It's still only a convenience gate — the key lives in
    `sessionStorage`, real enforcement stays 100% server-side in
-   `polaris-oracle`'s `AdminGuard`.
+   `polaris-oracle`'s `AdminGuard`. It is the app's only admin-key source:
+   market creation lives at `/admin/create` and uses the same key.
 
 No chart-library dependency — a small `BarList` component (a fixed
 two-value split, not an arbitrary ranked list) covers Fee Revenue's

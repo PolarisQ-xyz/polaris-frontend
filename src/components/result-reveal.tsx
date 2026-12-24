@@ -20,11 +20,10 @@ import { useFormatStroops } from '@/lib/display-currency';
  * `globals.css`, not here, so it degrades correctly regardless of when/how
  * this mounts.
  *
- * The outcome is announced to screen readers via a `role="status"` /
- * `aria-live="polite"` region. That region is rendered even while the market
- * is still `Open` (visually empty), so it exists in the accessibility tree
- * *before* resolution — a live region only announces changes to content that
- * was already present, so mounting it at resolution time would stay silent.
+ * While the market is still `Open` there is no outcome yet, so this renders
+ * nothing (#257) rather than falling through to a false "Didn't win this one".
+ * Callers that want the result announced should wrap this in their own
+ * persistent `aria-live` region.
  */
 export function ResultReveal({
   status,
@@ -39,7 +38,9 @@ export function ResultReveal({
   compact?: boolean;
 }) {
   const formatStroops = useFormatStroops();
-  const resolved = status !== 'Open';
+  // #257: no outcome before resolution. `didWin` returns null for Open, which
+  // previously fell through to the 'lost' tone.
+  if (status === 'Open') return null;
 
   const tone = status === 'Cancelled' ? 'neutral' : didWin(status, position) ? 'won' : 'lost';
   const payout = redeemableValue(status, position);
