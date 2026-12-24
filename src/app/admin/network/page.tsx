@@ -1,8 +1,9 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, messageFromApiError } from '@/lib/api';
 import { useAdminKey } from '@/lib/admin-key-provider';
+import { Button } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { shortAddress } from '@/lib/format';
@@ -21,7 +22,7 @@ function ConfigRow({ label, value }: { label: string; value: string | undefined 
 
 export default function AdminNetworkPage() {
   const { adminKey } = useAdminKey();
-  const { data, isLoading, isError } = useQuery({
+  const { data, error, isLoading, refetch } = useQuery({
     queryKey: qk.admin.network(adminKey),
     queryFn: () => api.getAdminNetwork(adminKey),
     refetchInterval: 30_000,
@@ -30,6 +31,23 @@ export default function AdminNetworkPage() {
   if (isLoading) {
     return <p className="text-sm text-[var(--muted)]">Loading…</p>;
   }
+
+  // The request goes to the oracle, not to RPC, so report the oracle failure as-is.
+  // A failed background refetch keeps showing the last good data.
+  if (error && !data) {
+    return (
+      <div role="alert" className="space-y-3">
+        <p className="text-sm text-[var(--no)] break-all">
+          Couldn&apos;t load network info: {messageFromApiError(error)}
+        </p>
+        <Button size="sm" variant="outline" onClick={() => void refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  const healthy = data?.status === 'healthy';
 
   return (
     <div>
@@ -41,9 +59,9 @@ export default function AdminNetworkPage() {
             <div className="text-xs font-semibold uppercase tracking-wide text-[var(--faint)]">
               RPC health
             </div>
-            <div className="mt-1 text-lg font-bold">{isError ? 'Unreachable' : data?.status}</div>
+            <div className="mt-1 text-lg font-bold">{data?.status}</div>
           </div>
-          <Badge tone={isError ? 'no' : 'yes'}>{isError ? 'down' : 'healthy'}</Badge>
+          <Badge tone={healthy ? 'yes' : 'warn'}>{healthy ? 'healthy' : 'degraded'}</Badge>
         </CardBody>
       </Card>
 
