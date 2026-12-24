@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures/test';
-import { MARKET_ID } from './fixtures/data';
+import { MARKET_ID, PERP_ID } from './fixtures/data';
 
 /**
  * Known, already-tracked violations — `rule id → issue`. Remove an entry
@@ -10,7 +10,19 @@ const KNOWN_ISSUES: Record<string, string> = {
   // 'color-contrast': '#20',
 };
 
-const pages = ['/', `/market/${MARKET_ID}`, '/bets', `/embed/${MARKET_ID}`, '/admin'];
+const pages = [
+  '/',
+  '/welcome',
+  '/markets',
+  '/perpetuals',
+  `/market/${MARKET_ID}`,
+  `/perpetual/${PERP_ID}`,
+  '/bets',
+  '/docs',
+  '/settings',
+  `/embed/${MARKET_ID}`,
+  '/admin',
+];
 
 for (const path of pages) {
   test(`no serious/critical axe violations on ${path}`, async ({ page }) => {

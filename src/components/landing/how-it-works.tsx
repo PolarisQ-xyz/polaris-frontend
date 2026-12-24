@@ -7,11 +7,11 @@ const STEPS = [
   },
   {
     title: 'Pick YES or NO',
-    body: 'Trade live, AMM-priced odds — buy in, watch the price move, exit early if you want.',
+    body: 'Trade live, AMM-priced odds — buy in and watch the price move.',
   },
   {
-    title: 'Get paid instantly',
-    body: 'Winning positions redeem 1:1 the moment the market settles. No claim step, no waiting.',
+    title: 'Redeem your winnings',
+    body: 'Winning positions redeem 1:1 once the market settles. Open the position and click Redeem to collect.',
   },
 ];
 
@@ -29,8 +29,8 @@ export function HowItWorks() {
 
       <ol className="mt-16 grid gap-10 sm:grid-cols-3 sm:gap-6">
         {STEPS.map((step, i) => (
-          <Reveal key={step.title} delayMs={i * 100}>
-            <li className="relative text-center sm:text-left">
+          <li key={step.title} className="relative text-center sm:text-left">
+            <Reveal delayMs={i * 100}>
               <span
                 aria-hidden
                 className="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-full text-base font-bold text-white"
@@ -40,8 +40,8 @@ export function HowItWorks() {
               </span>
               <h3 className="text-lg font-semibold">{step.title}</h3>
               <p className="mt-2 leading-relaxed text-[var(--ink-soft)]">{step.body}</p>
-            </li>
-          </Reveal>
+            </Reveal>
+          </li>
         ))}
       </ol>
     </section>

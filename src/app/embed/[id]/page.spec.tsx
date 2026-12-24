@@ -22,9 +22,6 @@ vi.mock('@/lib/api', () => ({ api: {}, messageFromApiError: (e: Error) => e.mess
 vi.mock('@/lib/wallet-provider', () => ({ useWallet: () => m.walletCtx }));
 vi.mock('@/lib/freighter-wallet', () => ({ callAsWallet: m.callAsWallet }));
 vi.mock('@/lib/use-next-round', () => ({ useNextRound: () => m.nextRound }));
-vi.mock('@/components/auth-controls', () => ({
-  AuthControls: ({ compact }: { compact?: boolean }) => <div data-testid="auth-controls" data-compact={String(!!compact)} />,
-}));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -57,7 +54,10 @@ beforeEach(() => {
   m.walletCtx = { wallet, connecting: false, error: null, freighterAvailable: true, connectWallet: vi.fn() };
   m.callAsWallet.mockReset().mockResolvedValue({ txHash: 'abcdef1234567890abcdef' });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('EmbedMarketPage', () => {
   it('shows Loading… then the widget once the market loads', async () => {
@@ -68,6 +68,7 @@ describe('EmbedMarketPage', () => {
     m.queries = openQueries();
     await renderPage();
     expect(text()).toContain('XLM ≥');
+    expect(document.querySelector('h1')?.textContent).toBe('Will XLM be ≥ $0.15 by expiry?');
     expect(getButton('Buy Yes')).toBeTruthy();
   });
 
@@ -85,7 +86,7 @@ describe('EmbedMarketPage', () => {
 
   it('closed market with a position: compact reveal with an /embed/ next-round href', async () => {
     m.queries = {
-      market: { contractId: ID, status: 'resolved', strikePriceCents: '15' },
+      market: { contractId: ID, status: 'settled', strikePriceCents: '15' },
       state: { status: 'ResolvedYes', poolYes: '0', poolNo: '0' },
       position: { yes: (3n * XLM).toString(), no: '0' },
     };
@@ -104,11 +105,27 @@ describe('EmbedMarketPage', () => {
     m.walletCtx = { ...m.walletCtx, wallet: null, error: 'User declined access' };
     await renderPage();
 
-    expect(document.querySelector('[data-testid="auth-controls"]')).toBeNull();
+    expect(document.querySelector('input[type="email"]')).toBeNull();
     await click(getButton('Try email instead'));
-    const auth = document.querySelector('[data-testid="auth-controls"]');
-    expect(auth?.getAttribute('data-compact')).toBe('true');
+    const auth = document.querySelector('input[type="email"]');
+    expect(auth?.getAttribute('aria-label')).toBe('Email address');
+    expect(getButton('Send code')).toBeTruthy();
     expect(text()).not.toContain('Try email instead');
+  });
+
+  it.each(['confirmed', 'failed', 'cancelled', 'missing hash'])('reports only confirmed trades: %s', async outcome => {
+    const postMessage = vi.fn();
+    vi.stubGlobal('parent', { postMessage });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    m.queries = openQueries();
+    if (outcome === 'failed' || outcome === 'cancelled') m.callAsWallet.mockRejectedValueOnce(new Error(outcome));
+    if (outcome === 'missing hash') m.callAsWallet.mockResolvedValueOnce({ txHash: '' });
+    await renderPage();
+    await click(getButton('Buy Yes'));
+    const trades = postMessage.mock.calls.filter(([data]) => data.type === 'polaris:trade');
+    expect(trades).toEqual(outcome === 'confirmed'
+      ? [[{ type: 'polaris:trade', side: 'yes', txHash: 'abcdef1234567890abcdef' }, '*']]
+      : []);
   });
 
   it('buy calls callAsWallet with the same args TradeCard uses', async () => {
