@@ -23,9 +23,13 @@ import { qk } from '@/lib/query-keys';
  */
 export function usePortfolioValue(): { total: bigint; hasPosition: boolean; incomplete: boolean } | null {
   const { wallet } = useWallet();
-  const { data: markets } = useQuery({ queryKey: ['markets'], queryFn: api.listMarkets, enabled: !!wallet });
+  const { data: markets } = useQuery({
+    queryKey: qk.markets.list(),
+    queryFn: api.listMarkets,
+    enabled: !!wallet,
+  });
   const { data: perpetuals } = useQuery({
-    queryKey: ['perpetuals'],
+    queryKey: qk.perpetuals.list(),
     queryFn: api.listPerpetuals,
     enabled: !!wallet,
   });

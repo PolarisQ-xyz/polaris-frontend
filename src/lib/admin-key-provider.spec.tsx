@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
+import { act, useEffect } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, flush, render } from '@/test/render';
 
 vi.mock('./api', () => ({
@@ -10,13 +11,28 @@ vi.mock('./api', () => ({
 
 import { api } from './api';
 import { AdminKeyProvider, useAdminKey } from './admin-key-provider';
+import { qk } from './query-keys';
 
+// The probe hands each committed context value out from an effect, not by
+// assigning an outer variable during render (react-hooks/globals, #294).
 let ctx: ReturnType<typeof useAdminKey>;
+const capture = (value: ReturnType<typeof useAdminKey>) => {
+  ctx = value;
+};
 function Probe() {
-  ctx = useAdminKey();
+  const value = useAdminKey();
+  useEffect(() => capture(value));
   return null;
 }
-const mount = () => render(<AdminKeyProvider><Probe /></AdminKeyProvider>);
+let queryClient: QueryClient;
+const mount = () =>
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AdminKeyProvider>
+        <Probe />
+      </AdminKeyProvider>
+    </QueryClientProvider>,
+  );
 
 function deferred() {
   let resolve!: (v?: unknown) => void;
@@ -32,7 +48,10 @@ async function setKey(key: string) {
   await act(async () => ctx.setAdminKey(key));
 }
 
-beforeEach(() => window.sessionStorage.clear());
+beforeEach(() => {
+  window.sessionStorage.clear();
+  queryClient = new QueryClient();
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -106,5 +125,52 @@ describe('AdminKeyProvider probe state machine', () => {
     expect(ctx.status).toBe('valid');
     await setKey('');
     expect(ctx.status).toBe('unset');
+  });
+});
+
+describe('AdminKeyProvider lock()', () => {
+  async function signedIn() {
+    vi.mocked(api.getAdminOverview).mockResolvedValue({} as never);
+    await mount();
+    await setKey('secret');
+    await flush();
+    expect(ctx.status).toBe('valid');
+  }
+
+  it('clears the key and returns to unset', async () => {
+    await signedIn();
+    await act(async () => ctx.lock());
+    expect(ctx.adminKey).toBe('');
+    expect(ctx.status).toBe('unset');
+  });
+
+  it('removes the stored key so a reload does not restore access', async () => {
+    await signedIn();
+    expect(window.sessionStorage.getItem('polaris.adminKey')).toBe('secret');
+    await act(async () => ctx.lock());
+    expect(window.sessionStorage.getItem('polaris.adminKey')).toBeNull();
+
+    // Simulate the reload: a fresh provider over the same sessionStorage.
+    cleanup();
+    vi.mocked(api.getAdminOverview).mockClear();
+    await mount();
+    await flush();
+    expect(ctx.adminKey).toBe('');
+    expect(ctx.status).toBe('unset');
+    expect(api.getAdminOverview).not.toHaveBeenCalled();
+  });
+
+  it('drops cached admin queries but leaves other queries alone', async () => {
+    await signedIn();
+    queryClient.setQueryData(qk.admin.overview('secret'), { totalMarkets: 3 });
+    queryClient.setQueryData(qk.admin.treasury('secret'), { balance: '1' });
+    queryClient.setQueryData(qk.markets.list(), []);
+
+    await act(async () => ctx.lock());
+
+    expect(queryClient.getQueryData(qk.admin.overview('secret'))).toBeUndefined();
+    expect(queryClient.getQueryData(qk.admin.treasury('secret'))).toBeUndefined();
+    expect(queryClient.getQueryCache().findAll({ queryKey: qk.admin.all() })).toHaveLength(0);
+    expect(queryClient.getQueryData(qk.markets.list())).toEqual([]);
   });
 });
