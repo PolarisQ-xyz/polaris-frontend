@@ -12,12 +12,9 @@ import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/ui/button';
 import { stroopsToXlm, xlmToStroops, shortAddress } from '@/lib/format';
 import { redeemableValue } from '@/lib/portfolio';
-import { estimateBuyOut, exceedsPoolDepth, maxPoolDepthCollateral, withSlippageTolerance } from '@/lib/amm';
+import { buyQuote } from '@/lib/amm';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
 import { feeReserveFor } from '@/lib/wallet-reserve';
-
-/** Same floor as `TradeCard` — see its doc comment. */
-const SLIPPAGE_TOLERANCE_BPS = 200;
 
 /**
  * `polaris-perpetual`'s trading widget — deliberately a separate component
@@ -85,19 +82,19 @@ export function PerpetualTradeCard({
     enabled: !!wallet,
   });
 
-  // Computed once here and reused by both the preview and `handleTrade` so
-  // the displayed "minimum if price moves" is exactly the `min_shares_out`
-  // actually submitted.
+  // Both figures come from `buyQuote`, the same helper `handleTrade` uses
+  // for `min_shares_out`, so the displayed minimum is exactly the guarantee
+  // the submitted floor enforces, in the same total-shares units as the
+  // payout next to it.
   const preview = useMemo(() => {
     if (!state || !fee) return null;
     try {
       const stroops = xlmToStroops(amount);
       if (stroops <= 0n) return null;
-      const estimate = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
-      const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
+      const quote = buyQuote(side, stroops, state, fee.feeBps);
       return {
-        payout: stroops + estimate,
-        minSharesOut,
+        payout: quote.sharesOut,
+        minReceived: quote.minReceived,
       };
     } catch {
       return null;
@@ -176,8 +173,7 @@ export function PerpetualTradeCard({
     setBusy(true);
     try {
       const stroops = xlmToStroops(amount);
-      const estimate = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
-      const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
+      const { minSharesOut } = buyQuote(side, stroops, state, fee.feeBps);
       const { txHash } = await callAsWallet(
         activeWallet,
         perpetualId,
@@ -274,6 +270,9 @@ export function PerpetualTradeCard({
                 <>
                   You get <span className="font-semibold">{formatStroops(preview.payout)}</span> of {side.toUpperCase()}{' '}
                   <span className="text-[var(--faint)]">(you stake {amount || '0'} XLM)</span>
+                  <div className="mt-1 text-xs text-[var(--faint)]">
+                    At least {formatStroops(preview.minReceived)} if the price moves before your trade lands
+                  </div>
                 </>
               ) : (
                 <span className="text-[var(--faint)]">Enter an amount to preview your payout.</span>

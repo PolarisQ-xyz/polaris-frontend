@@ -15,14 +15,11 @@ import { ResultReveal } from '@/components/result-reveal';
 import { stroopsToXlm, xlmToStroops, shortAddress, isPollableStatus, isTradable, RESOLUTION_POLL_MS } from '@/lib/format';
 import { useCountdown } from '@/lib/use-countdown';
 import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
-import { estimateBuyOut, exceedsPoolDepth, maxPoolDepthCollateral, withSlippageTolerance } from '@/lib/amm';
+import { buyQuote } from '@/lib/amm';
 import { useNextRound } from '@/lib/use-next-round';
 import { isValidRolloverPredecessor } from '@/lib/rollover';
 import { feeReserveFor } from '@/lib/wallet-reserve';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
-
-/** 2% — how much worse a fill is allowed to be than the quote at click-time before the trade reverts instead of silently eating the difference. */
-const SLIPPAGE_TOLERANCE_BPS = 200;
 
 /**
  * The buy/redeem card — the one piece of trade UI in this app, used by both
@@ -160,12 +157,10 @@ export function TradeCard({
     try {
       const stroops = xlmToStroops(amount);
       if (stroops <= 0n) return null;
-      const bonus = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
-      const estimate = stroops + bonus;
-      const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
+      const quote = buyQuote(side, stroops, state, fee.feeBps);
       return {
-        payout: estimate,
-        minSharesOut,
+        payout: quote.sharesOut,
+        minReceived: quote.minReceived,
       };
     } catch {
       return null;
@@ -251,8 +246,7 @@ export function TradeCard({
       }
 
       const stroops = xlmToStroops(amount);
-      const estimate = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
-      const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
+      const { minSharesOut } = buyQuote(side, stroops, state, fee.feeBps);
       const { txHash } = await callAsWallet(activeWallet, marketId, 'buy', {
         prediction: side,
         collateral_amount: stroops.toString(),
@@ -342,6 +336,9 @@ export function TradeCard({
                 <>
                   You get <span className="font-semibold">{formatStroops(payoutPreview.payout)}</span> if {side.toUpperCase()}{' '}
                   wins <span className="text-[var(--faint)]">(you stake {amount || '0'} XLM)</span>
+                  <div className="mt-1 text-xs text-[var(--faint)]">
+                    At least {formatStroops(payoutPreview.minReceived)} if the price moves before your trade lands
+                  </div>
                 </>
               ) : (
                 <span className="text-[var(--faint)]">Enter an amount to see your payout</span>

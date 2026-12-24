@@ -9,6 +9,28 @@
  * concurrent trade, or a large trade against a shallow pool) would just
  * silently accept whatever price resulted, with no floor to reject it.
  * Verified with `scripts/verify-amm-math.mts` against the same formula.
+ *
+ * ## What `min_shares_out` is compared against
+ *
+ * `buy(user, prediction, collateral_amount, min_shares_out)` in both
+ * `contracts/market/src/lib.rs` (L883-947) and
+ * `contracts/perpetual/src/lib.rs` (L638-685) of `polaris-contracts`
+ * (checked at commit 292a276d86d808cb240842385b8d77c71ac92b6c) does:
+ *
+ * ```rust
+ * let amount_out = cpmm_out(reserve_in, reserve_out, apply_fee(collateral_amount, fee_bps));
+ * if amount_out < min_shares_out { return Err(Error::SlippageExceeded); }
+ * // … split mints `collateral_amount` of each side, swap adds `amount_out` …
+ * Ok(collateral_amount + amount_out)
+ * ```
+ *
+ * So `min_shares_out` is a floor on the **swap leg only** (`amount_out`,
+ * what {@link estimateBuyOut} returns), not on the total shares the call
+ * returns (`collateral_amount + amount_out`). A floor computed from the
+ * total sits roughly `collateral_amount` above anything achievable and
+ * makes every buy revert. Use {@link buyQuote}, which computes the floor
+ * from the right quantity, instead of calling {@link withSlippageTolerance}
+ * from a buy path.
  */
 
 export function applyFee(amount: bigint, feeBps: number): bigint {
@@ -91,4 +113,51 @@ export function maxPoolDepthCollateral(
  */
 export function withSlippageTolerance(estimate: bigint, toleranceBps: number): bigint {
   return (estimate * BigInt(10_000 - toleranceBps)) / 10_000n;
+}
+
+/** 2%: how much worse than the click-time quote a buy's swap leg may fill before the contract reverts it instead of accepting the worse price. */
+export const SLIPPAGE_TOLERANCE_BPS = 200;
+
+export interface BuyQuote {
+  /** Bonus shares from the AMM swap: the contract's `amount_out`. */
+  swapOut: bigint;
+  /** Total shares of the chosen side the buy is expected to return (`collateral_amount + amount_out`). */
+  sharesOut: bigint;
+  /** The `min_shares_out` to submit: a slippage floor on the swap leg, the quantity the contract compares it against. */
+  minSharesOut: bigint;
+  /**
+   * The least total shares the buy can return without reverting:
+   * `collateral_amount + minSharesOut`. This is what to show as "minimum
+   * received", since it is the guarantee the submitted `minSharesOut`
+   * actually enforces, in the same units as `sharesOut`.
+   */
+  minReceived: bigint;
+}
+
+/**
+ * Quote for `buy(prediction, collateralAmount)`: expected total shares and
+ * the `min_shares_out` floor to submit. Every buy path should get its floor
+ * from here (see the module doc comment for the contract semantics).
+ */
+export function buyQuote(
+  prediction: 'Yes' | 'No',
+  collateralAmount: bigint,
+  pools: { poolYes: bigint | string; poolNo: bigint | string },
+  feeBps: number,
+  toleranceBps: number = SLIPPAGE_TOLERANCE_BPS,
+): BuyQuote {
+  const swapOut = estimateBuyOut(
+    prediction,
+    collateralAmount,
+    BigInt(pools.poolYes),
+    BigInt(pools.poolNo),
+    feeBps,
+  );
+  const minSharesOut = withSlippageTolerance(swapOut, toleranceBps);
+  return {
+    swapOut,
+    sharesOut: collateralAmount + swapOut,
+    minSharesOut,
+    minReceived: collateralAmount + minSharesOut,
+  };
 }

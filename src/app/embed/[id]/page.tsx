@@ -21,13 +21,13 @@ import {
   isTradable,
   RESOLUTION_POLL_MS,
 } from '@/lib/format';
-import { estimateBuyOut, exceedsPoolDepth, maxPoolDepthCollateral, withSlippageTolerance } from '@/lib/amm';
+import { buyQuote } from '@/lib/amm';
+import { useCountdown } from '@/lib/use-countdown';
 import type { MarketStatus } from '@/lib/portfolio';
 import { useNextRound } from '@/lib/use-next-round';
 import { LogoMark } from '@/components/logo-mark';
 import { invalidateAfterTrade, qk } from '@/lib/query-keys';
 
-const SLIPPAGE_TOLERANCE_BPS = 200; // 2%
 
 /**
  * Post a lifecycle event to the host page embedding this widget. Payloads
@@ -156,8 +156,11 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
     try {
       const stroops = xlmToStroops(amount);
       if (stroops <= 0n) return null;
-      const bonus = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
-      return stroopsToXlm((stroops + bonus).toString());
+      const quote = buyQuote(side, stroops, state, fee.feeBps);
+      return {
+        payout: stroopsToXlm(quote.sharesOut.toString()),
+        minReceived: stroopsToXlm(quote.minReceived.toString()),
+      };
     } catch {
       return null;
     }
@@ -206,8 +209,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
     setBusy(true);
     try {
       const stroops = xlmToStroops(amount);
-      const estimate = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
-      const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
+      const { minSharesOut } = buyQuote(side, stroops, state, fee.feeBps);
       const { txHash } = await callAsWallet(activeWallet, id, 'buy', {
         prediction: side,
         collateral_amount: stroops.toString(),
@@ -289,7 +291,10 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
 
               {payoutPreview && (
                 <p className="text-xs text-[var(--muted)]">
-                  Potential payout: {payoutPreview} XLM
+                  Potential payout: {payoutPreview.payout} XLM
+                  <span className="block text-[var(--faint)]">
+                    At least {payoutPreview.minReceived} XLM if the price moves
+                  </span>
                 </p>
               )}
 

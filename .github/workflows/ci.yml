@@ -30,6 +30,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # Measures each budgeted route's gzipped client JS from the .next/
+      # manifests and writes the table to the job summary; fails when over.
+      - name: Check bundle size budgets
+        run: npm run bundle:check
 
   e2e:
     runs-on: ubuntu-latest
