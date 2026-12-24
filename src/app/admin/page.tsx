@@ -1,11 +1,11 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { api, messageFromApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import { useAdminKey } from '@/lib/admin-key-provider';
-import { Button } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
 import { BarList } from '@/components/admin/bar-list';
+import { AdminQueryError } from '@/components/admin/admin-query-error';
 import { stroopsToXlm } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
 
@@ -30,14 +30,7 @@ export default function AdminOverviewPage() {
 
   // A failed background refetch keeps showing the last good data.
   if (error && !data && !isLoading) {
-    return (
-      <div role="alert" className="space-y-3">
-        <p className="text-sm text-[var(--no)] break-all">{messageFromApiError(error)}</p>
-        <Button size="sm" variant="outline" onClick={() => void refetch()}>
-          Retry
-        </Button>
-      </div>
-    );
+    return <AdminQueryError error={error} onRetry={() => void refetch()} />;
   }
 
   if (isLoading || !data) {

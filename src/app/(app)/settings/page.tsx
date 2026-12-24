@@ -19,7 +19,7 @@ export default function SettingsPage() {
           <fieldset>
             <legend className="mb-1 text-sm font-semibold">Display currency</legend>
             <p className="mb-3 text-xs text-[var(--muted)]">
-              How balances and payouts are shown. Trades always settle in XLM; USD is an estimate from the
+              How balances and payouts are shown. Stake inputs and settlement stay in XLM. USD is an estimate from the
               live XLM/USD price.
             </p>
             <div className="space-y-2">

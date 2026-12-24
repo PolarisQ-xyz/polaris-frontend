@@ -1,5 +1,11 @@
 const STROOPS_PER_XLM = 10_000_000n;
 
+const groupingFormatter = new Intl.NumberFormat(undefined, { useGrouping: true });
+
+function groupInteger(whole: bigint): string {
+  return groupingFormatter.format(whole);
+}
+
 /**
  * Native XLM (and this market's collateral/shares) use 7 decimal places.
  *
@@ -13,7 +19,20 @@ export function stroopsToXlm(stroops: string | bigint, fractionDigits = 2): stri
   const whole = abs / STROOPS_PER_XLM;
   const frac = abs % STROOPS_PER_XLM;
   const fracStr = frac.toString().padStart(7, '0').slice(0, fractionDigits);
-  return `${negative ? '-' : ''}${whole.toString()}.${fracStr}`;
+  // A tiny negative that rounds to zero at this precision prints as "0.00", not "-0.00".
+  const isZero = whole === 0n && !/[1-9]/.test(fracStr);
+  return `${negative && !isZero ? '-' : ''}${whole.toString()}.${fracStr}`;
+}
+
+/**
+ * Display-ready XLM amount with thousands separators, e.g. `1,234,567.50 XLM`.
+ * `stroopsToXlm` stays ungrouped so it can round-trip through inputs.
+ */
+export function formatXlm(stroops: string | bigint, fractionDigits = 2): string {
+  const plain = stroopsToXlm(stroops, fractionDigits);
+  const negative = plain.startsWith('-');
+  const [whole, frac] = (negative ? plain.slice(1) : plain).split('.');
+  return `${negative ? '-' : ''}${groupInteger(BigInt(whole))}.${frac} XLM`;
 }
 
 /**
@@ -37,11 +56,26 @@ export function xlmToStroops(xlm: string): bigint {
   return BigInt(whole || '0') * STROOPS_PER_XLM + BigInt(fracPadded || '0');
 }
 
-export function centsToUsd(cents: string | bigint): string {
-  const value = typeof cents === 'string' ? BigInt(cents) : cents;
-  const whole = value / 100n;
-  const frac = (value % 100n).toString().padStart(2, '0');
-  return `$${whole.toString()}.${frac}`;
+/** Exact (ungrouped) USD string; negatives print as `-$1.50`. Use `formatUsd` for display. */
+export function centsToUsd(cents: string | bigint | number): string {
+  const value = typeof cents === 'bigint' ? cents : BigInt(typeof cents === 'number' ? Math.trunc(cents) : cents);
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const whole = abs / 100n;
+  const frac = (abs % 100n).toString().padStart(2, '0');
+  return `${negative ? '-' : ''}$${whole.toString()}.${frac}`;
+}
+
+/** Display-ready USD amount with thousands separators, e.g. `$1,234.50`. */
+export function formatUsd(cents: string | bigint | number): string {
+  const plain = centsToUsd(cents);
+  const negative = plain.startsWith('-');
+  const [whole, frac] = plain.slice(negative ? 2 : 1).split('.');
+  return `${negative ? '-' : ''}$${groupInteger(BigInt(whole))}.${frac}`;
+}
+
+export function marketQuestion(market: { strikePriceCents: string | bigint }): string {
+  return `Will XLM be ≥ ${centsToUsd(market.strikePriceCents)} by expiry?`;
 }
 
 export type DisplayCurrency = 'stroops' | 'xlm' | 'usd';
@@ -71,17 +105,22 @@ export function formatStroops(
 ): string {
   const value = typeof stroops === 'string' ? BigInt(stroops) : stroops;
   if (currency === 'stroops') {
-    return `${value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')} stroops`;
+    return `${groupInteger(value)} stroops`;
   }
   if (currency === 'usd' && xlmUsdCents != null && Number.isFinite(xlmUsdCents) && xlmUsdCents > 0) {
     const cents = (value * BigInt(Math.round(xlmUsdCents))) / STROOPS_PER_XLM;
-    return `≈ ${centsToUsd(cents)}`;
+    return `≈ ${formatUsd(cents)}`;
   }
-  return `${stroopsToXlm(value)} XLM`;
+  return formatXlm(value);
 }
 
-export function formatCountdown(expiryUnixSecs: number): string {
-  const diff = expiryUnixSecs * 1000 - Date.now();
+/**
+ * "Closes in …" label for `remainingMs` milliseconds left. Pure: the caller
+ * supplies the remaining time, so this never reads the clock (see
+ * `useCountdown`, which owns `now`).
+ */
+export function formatCountdown(remainingMs: number): string {
+  const diff = remainingMs;
   if (diff <= 0) return 'expired';
   const secs = Math.floor(diff / 1000);
   if (secs < 60) return `${secs}s`;
@@ -101,9 +140,10 @@ export function formatDateTime(unixMs: number): string {
   });
 }
 
-export function shortAddress(address: string): string {
-  if (address.length <= 12) return address;
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+/**`GABCDE…WXYZ`: `tail + 2` leading and `tail` trailing characters (6…4 by default). */
+export function shortAddress(address: string, tail = 4): string {
+  if (address.length <= tail * 2 + 4) return address;
+  return `${address.slice(0, tail + 2)}…${address.slice(-tail)}`;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -128,5 +168,18 @@ export function isPollableStatus(status: string | undefined): boolean {
   return status === 'watching' || status === 'pending';
 }
 
+/**
+ * Whether a market still accepts trades. The contract rejects `buy` once
+ * `now >= expiry` even while the oracle still reports `watching`, so status
+ * alone isn't enough: past expiry the market is closed until settlement
+ * starts. `expiry` is unix seconds.
+ */
+export function isTradable(market: { status: string; expiry: number }, nowMs = Date.now()): boolean {
+  return market.status === 'watching' && market.expiry * 1000 > nowMs;
+}
+
 /** Short-interval polling isn't real push (no websocket/SSE exists) — frequent enough to feel near-instant around an expiry without hammering the backend indefinitely. */
 export const RESOLUTION_POLL_MS = 8_000;
+
+/** The 15s tier from docs/ARCHITECTURE.md "Query keys & polling": prices, fees and live state that move with trading activity. */
+export const PRICE_POLL_MS = 15_000;
