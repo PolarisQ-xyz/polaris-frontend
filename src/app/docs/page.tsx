@@ -25,7 +25,8 @@ export default function DocsPage() {
         <p className="text-sm leading-relaxed">
           At expiry, anyone can submit a Pyth Lazer-signed price update; the contract verifies the signature
           on-chain and marks the winning side. If nothing ever gets settled — the oracle is down, whatever —
-          anyone can permissionlessly cancel after a grace period, and both sides redeem 1:1. There is no
+          anyone can permissionlessly cancel after a grace period. Every share on either side then redeems for
+          0.5 XLM, so a matched YES+NO pair returns the 1 XLM that minted it. There is no
           scenario where funds are stuck.
         </p>
       </section>
@@ -61,7 +62,8 @@ export default function DocsPage() {
           </li>
           <li>
             <strong>Redeem</strong> — after resolution, winning shares pay 1:1 in collateral; losing shares
-            pay nothing. After a cancellation, both sides pay 1:1.
+            pay nothing. After a cancellation, every share on either side pays 0.5 XLM, so a matched YES+NO
+            pair returns the 1 XLM that minted it.
           </li>
         </ul>
       </section>

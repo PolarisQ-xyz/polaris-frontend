@@ -3,51 +3,22 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, type WatchedMarket } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { centsToUsd, statusLabel } from '@/lib/format';
 import { qk } from '@/lib/query-keys';
+import { useCountdown } from '@/lib/use-countdown';
 import { useWatchlist } from '@/lib/watchlist';
+import { useCountdown } from '@/lib/use-countdown';
 import { cn } from '@/lib/cn';
+import { ChgCell, StarButton } from '@/components/market-list-row';
 
 function statusTone(status: string): 'yes' | 'no' | 'warn' | 'neutral' {
   if (status === 'settled') return 'yes';
   if (status === 'cancelled') return 'no';
   if (status === 'pending') return 'warn';
   return 'neutral';
-}
-
-/**
- * Formats a bps change into a signed percentage string. Sub-1% moves (the
- * common case on a 1h lookback) keep one decimal place so a real 40 bps
- * move reads as "+0.4%" instead of collapsing to "+0%"; at/above 1% we
- * round to a whole percent to keep the column compact.
- */
-export function formatBpsChange(yesBpsChange: number): string {
-  const pct = yesBpsChange / 100;
-  const sign = pct > 0 ? '+' : '';
-  if (Math.abs(pct) < 1) {
-    return `${sign}${pct.toFixed(1)}%`;
-  }
-  return `${sign}${Math.round(pct)}%`;
-}
-
-/**
- * `null` (never `0`) means "no history to compare against yet" — a market
- * younger than the backend's snapshot window, or the snapshot service
- * hasn't run long enough since a fresh deploy. Rendered as a plain dash,
- * not a fabricated "+0%", so it reads as "not enough data" rather than
- * "hasn't moved" — see `polaris-oracle`'s `GET /markets/:id/price` doc
- * comment for why that distinction is made server-side too.
- */
-function ChgCell({ yesBpsChange }: { yesBpsChange: number | null | undefined }) {
-  if (yesBpsChange === null || yesBpsChange === undefined) {
-    return <span className="text-[var(--faint)]">—</span>;
-  }
-  const color =
-    yesBpsChange > 0 ? 'var(--yes)' : yesBpsChange < 0 ? 'var(--no)' : 'var(--muted)';
-  return <span style={{ color }}>{formatBpsChange(yesBpsChange)}</span>;
 }
 
 /**
@@ -58,102 +29,83 @@ function ChgCell({ yesBpsChange }: { yesBpsChange: number | null | undefined }) 
  * recorded history (default a 1h lookback) — see `ChgCell`'s doc comment
  * for the null-vs-zero distinction.
  */
-function StarButton({ watched, onToggle, label }: { watched: boolean; onToggle: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={watched}
-      aria-label={watched ? `Remove ${label} from watchlist` : `Add ${label} to watchlist`}
-      className={cn(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-lg leading-none transition-colors hover:bg-[var(--surface-2)]',
-        watched ? 'text-[var(--warn)]' : 'text-[var(--faint)]',
-      )}
-    >
-      {watched ? '★' : '☆'}
-    </button>
-  );
-}
-
 function MarketRow({
-  contractId,
+  market,
   watched,
   onToggleWatch,
 }: {
-  contractId: string;
+  market: WatchedMarket;
   watched: boolean;
   onToggleWatch: () => void;
 }) {
-  const { data: market } = useQuery({
-    queryKey: qk.market.detail(contractId),
-    queryFn: () => api.getMarket(contractId),
-  });
+  const contractId = market.contractId;
   const { data: price } = useQuery({
     queryKey: qk.market.price(contractId),
     queryFn: () => api.getPrice(contractId),
-    enabled: market?.status === 'watching',
+    enabled: market.status === 'watching',
     refetchInterval: 15_000,
   });
 
-  const isOpen = market?.status === 'watching';
-  const countdown = useCountdown(isOpen ? market?.expiry : undefined);
-
-  if (!market) return null;
+  const isOpen = market.status === 'watching';
+  const countdown = useCountdown(isOpen ? market.expiry : undefined);
 
   const yesPct = price ? Math.round(price.yesBps / 100) : undefined;
   const noPct = price ? Math.round(price.noBps / 100) : undefined;
 
   return (
-    <div className="flex items-center pl-2 sm:pl-3">
+    // The star and the row link are siblings in a flex row, so their boxes
+    // never overlap. The left padding is 6px less than the old 32px star had,
+    // which keeps the glyph's centre where it was now that the box is 44px.
+    <div className="flex items-center pl-0.5 sm:pl-1.5">
       <StarButton watched={watched} onToggle={onToggleWatch} label={`XLM/USD ≥ ${centsToUsd(market.strikePriceCents)}`} />
-    <Link
-      href={`/market/${contractId}`}
-      className="grid min-w-0 flex-1 grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-x-3 px-2 py-3 transition-colors hover:bg-[var(--surface-2)] sm:gap-x-5 sm:px-3 sm:pr-5"
-    >
-      <span
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-        style={{ background: isOpen ? 'var(--brand-gradient)' : 'var(--faint)' }}
+      <Link
+        href={`/market/${contractId}`}
+        className="grid min-w-0 flex-1 grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-x-3 px-2 py-3 transition-colors hover:bg-[var(--surface-2)] sm:gap-x-5 sm:px-3 sm:pr-5"
       >
-        XL
-      </span>
-
-      <span className="min-w-0">
-        <span className="block truncate font-semibold">XLM/USD</span>
-        <span className="block truncate text-xs text-[var(--muted)]">
-          ≥ {centsToUsd(market.strikePriceCents)}
+        <span
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+          style={{ background: isOpen ? 'var(--brand-gradient)' : 'var(--faint)' }}
+        >
+          XL
         </span>
-      </span>
 
-      <span className="text-right font-mono text-sm tabular-nums">
-        {yesPct !== undefined ? (
-          <span style={{ color: 'var(--yes)' }}>{yesPct}%</span>
-        ) : (
-          <span className="text-[var(--faint)]">—</span>
-        )}
-        <span className="block text-[10px] uppercase tracking-wide text-[var(--faint)]">Yes</span>
-      </span>
-
-      <span className="text-right font-mono text-sm tabular-nums">
-        {noPct !== undefined ? (
-          <span style={{ color: 'var(--no)' }}>{noPct}%</span>
-        ) : (
-          <span className="text-[var(--faint)]">—</span>
-        )}
-        <span className="block text-[10px] uppercase tracking-wide text-[var(--faint)]">No</span>
-      </span>
-
-      <span className="text-right font-mono text-sm tabular-nums">
-        <ChgCell yesBpsChange={price?.yesBpsChange} />
-        <span className="block text-[10px] uppercase tracking-wide text-[var(--faint)]">Chg</span>
-      </span>
-
-      <span className="hidden text-right sm:block">
-        <Badge tone={statusTone(market.status)}>{statusLabel(market.status)}</Badge>
-        <span className="mt-1 block text-xs text-[var(--muted)]">
-          {isOpen ? countdown : 'closed'}
+        <span className="min-w-0">
+          <span className="block truncate font-semibold">XLM/USD</span>
+          <span className="block truncate text-xs text-[var(--muted)]">
+            ≥ {centsToUsd(market.strikePriceCents)}
+          </span>
         </span>
-      </span>
-    </Link>
+
+        <span className="text-right font-mono text-sm tabular-nums">
+          {yesPct !== undefined ? (
+            <span style={{ color: 'var(--yes)' }}>{yesPct}%</span>
+          ) : (
+            <span className="text-[var(--faint)]">—</span>
+          )}
+          <span className="block text-[10px] uppercase tracking-wide text-[var(--faint)]">Yes</span>
+        </span>
+
+        <span className="text-right font-mono text-sm tabular-nums">
+          {noPct !== undefined ? (
+            <span style={{ color: 'var(--no)' }}>{noPct}%</span>
+          ) : (
+            <span className="text-[var(--faint)]">—</span>
+          )}
+          <span className="block text-[10px] uppercase tracking-wide text-[var(--faint)]">No</span>
+        </span>
+
+        <span className="text-right font-mono text-sm tabular-nums">
+          <ChgCell yesBpsChange={price?.yesBpsChange} />
+          <span className="block text-[10px] uppercase tracking-wide text-[var(--faint)]">Chg</span>
+        </span>
+
+        <span className="hidden text-right sm:block">
+          <Badge tone={statusTone(market.status)}>{statusLabel(market.status)}</Badge>
+          <span className="mt-1 block text-xs text-[var(--muted)]">
+            {isOpen ? countdown : 'closed'}
+          </span>
+        </span>
+      </Link>
     </div>
   );
 }
@@ -173,7 +125,7 @@ export default function AllMarketsPage() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ['markets'],
+    queryKey: qk.markets.list(),
     queryFn: api.listMarkets,
     refetchInterval: 30_000,
   });
@@ -211,7 +163,7 @@ export default function AllMarketsPage() {
         </p>
       )}
       {markets && markets.length === 0 && (
-        <p className="text-sm text-[var(--muted)]">No markets yet — an admin can create one from /create.</p>
+        <p className="text-sm text-[var(--muted)]">No markets yet — an admin can create one from /admin/create.</p>
       )}
       {markets && markets.length > 0 && visible && visible.length === 0 && (
         <p className="text-sm text-[var(--muted)]">
@@ -221,8 +173,9 @@ export default function AllMarketsPage() {
 
       {visible && visible.length > 0 && (
         <Card className="overflow-hidden">
-          <div className="flex border-b border-[var(--line)] pl-2 sm:pl-3">
-            <span className="w-8 shrink-0" aria-hidden="true" />
+          <div className="flex border-b border-[var(--line)] pl-0.5 sm:pl-1.5">
+            {/* Same width as StarButton's 44px box, so the columns line up. */}
+            <span className="w-11 shrink-0" aria-hidden="true" />
             <div className="grid min-w-0 flex-1 grid-cols-[auto_1fr_auto_auto_auto_auto] gap-x-3 px-2 py-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--faint)] sm:gap-x-5 sm:px-3 sm:pr-5">
               <span className="w-8" />
               <span>Market</span>
@@ -236,7 +189,7 @@ export default function AllMarketsPage() {
             {visible.map((m) => (
               <MarketRow
                 key={m.contractId}
-                contractId={m.contractId}
+                market={m}
                 watched={isWatched(m.contractId)}
                 onToggleWatch={() => toggle(m.contractId)}
               />
