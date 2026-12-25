@@ -39,7 +39,7 @@ describe('ResultReveal', () => {
   });
 
   it('Open: renders nothing', async () => {
-    const container = await render(<ResultReveal status="Open" position={{ yes: 5n * XLM, no: 0n }} />);
+    const { container } = await render(<ResultReveal status="Open" position={{ yes: 5n * XLM, no: 0n }} />);
     expect(container.innerHTML).toBe('');
   });
 
