@@ -114,7 +114,7 @@ export default function AllPerpetualsPage() {
         </p>
       )}
       {perpetuals && perpetuals.length === 0 && (
-        <p className="text-sm text-[var(--muted)]">No perpetuals yet — an admin can create one.</p>
+        <p className="text-sm text-[var(--muted)]">No perpetuals are open right now. Check back soon.</p>
       )}
 
       {perpetuals && perpetuals.length > 0 && (
