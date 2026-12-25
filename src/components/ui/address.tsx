@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { shortAddress } from '@/lib/format';
-
-const EXPLORER_BASE = 'https://stellar.expert/explorer/testnet';
+import { explorerAccountUrl, explorerContractUrl } from '@/lib/config';
 
 /**
  * Truncated address/contract id with the full value in `title`, a one-click copy
@@ -20,6 +19,7 @@ export function Address({
   chars?: number;
 }) {
   const [copied, setCopied] = useState(false);
+  const explorerUrl = value.startsWith('G') ? explorerAccountUrl(value) : explorerContractUrl(value);
 
   async function copy() {
     try {
@@ -41,17 +41,17 @@ export function Address({
         onClick={copy}
         title={copied ? 'Copied!' : 'Copy full value'}
         aria-label={copied ? 'Copied' : 'Copy full value'}
-        className="text-[var(--faint)] hover:text-[var(--fg)]"
+        className="text-[var(--faint)] hover:text-[var(--ink)]"
       >
         {copied ? '✓' : '⧉'}
       </button>
       <a
-        href={`${EXPLORER_BASE}/contract/${value}`}
+        href={explorerUrl}
         target="_blank"
         rel="noopener noreferrer"
         title="Open in explorer"
         aria-label="Open in explorer"
-        className="text-[var(--faint)] hover:text-[var(--fg)]"
+        className="text-[var(--faint)] hover:text-[var(--ink)]"
       >
         ↗
       </a>

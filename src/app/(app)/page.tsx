@@ -8,7 +8,7 @@ import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { OddsBar } from '@/components/odds-bar';
 import { TradeCard } from '@/components/trade-card';
-import { centsToUsd, statusLabel } from '@/lib/format';
+import { centsToUsd, marketQuestion, statusLabel } from '@/lib/format';
 import { rankMarkets } from '@/lib/rank-markets';
 import { nextFeaturedId, otherRankedCount, resolveFeaturedMarket } from '@/lib/featured-market';
 import { qk } from '@/lib/query-keys';
@@ -27,7 +27,7 @@ export default function HomePage() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ['markets'],
+    queryKey: qk.markets.list(),
     queryFn: api.listMarkets,
     refetchInterval: 30_000,
   });
@@ -56,8 +56,8 @@ export default function HomePage() {
   });
 
   const { data: ticker } = useQuery({
-    queryKey: ['ticker', featured?.contractId],
-    queryFn: () => api.getTickerPrice(featured!.contractId),
+    queryKey: qk.ticker(),
+    queryFn: api.getXlmUsdPrice,
     enabled: !!featured,
     refetchInterval: 15_000,
   });
@@ -86,7 +86,7 @@ export default function HomePage() {
 
   const strikeUsd = featured.strikePriceCents / 100;
   const distancePct =
-    ticker && strikeUsd > 0 ? ((ticker.price - strikeUsd) / strikeUsd) * 100 : null;
+    ticker && strikeUsd > 0 ? ((ticker.priceCents / 100 - strikeUsd) / strikeUsd) * 100 : null;
 
   return (
     <div>
@@ -108,14 +108,12 @@ export default function HomePage() {
           <div className="mb-3">
             <Badge>{statusLabel(featured.status)}</Badge>
           </div>
-          <h1 className="mb-4 text-3xl font-bold text-balance">
-            Will XLM be ≥ {centsToUsd(featured.strikePriceCents)} by expiry?
-          </h1>
+          <h1 className="mb-4 text-3xl font-bold text-balance">{marketQuestion(featured)}</h1>
 
           <p className="mb-4 text-sm text-[var(--muted)]">
             {ticker ? (
               <>
-                XLM now: ${ticker.price.toFixed(4)}
+                XLM now: ${(ticker.priceCents / 100).toFixed(4)}
                 {distancePct !== null && (
                   <span className={distancePct >= 0 ? 'text-[var(--yes)]' : 'text-[var(--no)]'}>
                     {' '}
@@ -137,7 +135,10 @@ export default function HomePage() {
             </Card>
           )}
 
-          <p className="text-sm text-[var(--muted)]">closes in {countdown}</p>
+          {/* #261: a countdown only while open; otherwise the market's status. */}
+          <p className="text-sm text-[var(--muted)]">
+            {featured.status === 'watching' && countdown ? `closes in ${countdown}` : statusLabel(featured.status)}
+          </p>
         </div>
 
         <div>
