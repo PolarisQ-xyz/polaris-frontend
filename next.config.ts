@@ -3,6 +3,27 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
+  experimental: {
+    // Email trades wait for a ledger behind the rewrite below, which can take
+    // over a minute. The default 30s would cut them off with a 500 while the
+    // trade was still going through. Only affects self-hosted `next start`.
+    proxyTimeout: 110_000,
+  },
+
+  /**
+   * Email login only, so its session cookie belongs to this site: Safari
+   * drops cookies set by the oracle's own domain. The browser's `Origin`
+   * header is passed through unchanged, so this site's origin must be in the
+   * oracle's CORS_ORIGINS, exactly as for the direct calls. Everything else
+   * calls the oracle directly (see `firstParty` in `src/lib/api.ts`).
+   */
+  async rewrites() {
+    const oracleUrl = (process.env.NEXT_PUBLIC_ORACLE_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
+    return [
+      { source: '/api/oracle/auth/email/:path*', destination: `${oracleUrl}/auth/email/:path*` },
+    ];
+  },
+
   async headers() {
     return [
       {
