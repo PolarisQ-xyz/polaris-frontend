@@ -9,10 +9,45 @@ export function stroopsToXlm(stroops: string | bigint, fractionDigits = 2): stri
   return `${whole.toString()}.${fracStr}`;
 }
 
+/** Every significant digit, no trailing zeros. For filling an input the user will submit, where rounding would leave dust behind. */
+export function stroopsToXlmExact(stroops: bigint): string {
+  const frac = (stroops % STROOPS_PER_XLM).toString().padStart(7, '0').replace(/0+$/, '');
+  return `${stroops / STROOPS_PER_XLM}${frac && `.${frac}`}`;
+}
+
+export type ParsedAmount = { ok: true; stroops: bigint } | { ok: false; reason: 'empty' | 'invalid'; message: string };
+
+/**
+ * Reads an amount a person typed. Strict, because the result is spent:
+ * anything that isn't plainly a positive decimal is refused with a reason
+ * rather than guessed at.
+ */
+export function parseXlmAmount(input: string): ParsedAmount {
+  const invalid = (message: string): ParsedAmount => ({ ok: false, reason: 'invalid', message });
+  let text = input.trim();
+  if (text === '') return { ok: false, reason: 'empty', message: 'Enter an amount.' };
+
+  // Phones set to a comma-decimal locale offer no dot on the numeric keypad,
+  // so "1,5" has to work. "1,000" could be one or a thousand, so it doesn't.
+  if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(text)) return invalid('Leave out the comma, for example 1000 or 1.5.');
+  if (/^\d*,\d+$/.test(text)) text = text.replace(',', '.');
+
+  const match = /^(\d*)(?:\.(\d*))?$/.exec(text);
+  if (!match || (!match[1] && !match[2])) return invalid('Enter a number, for example 10 or 2.5.');
+  const [, whole, frac = ''] = match;
+  if (frac.length > 7) return invalid('Use at most 7 decimal places.');
+  if (whole.length > 11) return invalid('That amount is too large.');
+
+  const stroops = BigInt(whole || '0') * STROOPS_PER_XLM + BigInt(frac.padEnd(7, '0'));
+  if (stroops === 0n) return invalid('Enter an amount above 0.');
+  return { ok: true, stroops };
+}
+
+/** Throws on anything `parseXlmAmount` refuses. */
 export function xlmToStroops(xlm: string): bigint {
-  const [whole, frac = ''] = xlm.trim().split('.');
-  const fracPadded = (frac + '0000000').slice(0, 7);
-  return BigInt(whole || '0') * STROOPS_PER_XLM + BigInt(fracPadded || '0');
+  const parsed = parseXlmAmount(xlm);
+  if (!parsed.ok) throw new RangeError(parsed.message);
+  return parsed.stroops;
 }
 
 export function centsToUsd(cents: string | bigint): string {
@@ -22,15 +57,15 @@ export function centsToUsd(cents: string | bigint): string {
   return `$${whole.toString()}.${frac}`;
 }
 
-export function formatCountdown(expiryUnixSecs: number): string {
-  const diff = expiryUnixSecs * 1000 - Date.now();
+export function formatCountdown(expiryUnixSecs: number, nowMs = Date.now()): string {
+  const diff = expiryUnixSecs * 1000 - nowMs;
   if (diff <= 0) return 'expired';
   const mins = Math.floor(diff / 60_000);
   const hours = Math.floor(mins / 60);
   const days = Math.floor(hours / 24);
   if (days > 0) return `${days}d ${hours % 24}h`;
   if (hours > 0) return `${hours}h ${mins % 60}m`;
-  return `${mins}m`;
+  return mins > 0 ? `${mins}m` : 'under a minute';
 }
 
 /** `created_at`-style unix-ms timestamps (as stored by the admin-activity tables) into a locale-formatted date/time — admin dashboard only, no formatting need for this anywhere else yet. */
