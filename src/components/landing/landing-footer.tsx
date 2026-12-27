@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { githubUrl } from '@/app/site-config';
 
 export function LandingFooter() {
   return (
@@ -17,7 +18,7 @@ export function LandingFooter() {
               Polaris
             </Link>
             <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
-              A fully-collateralized prediction market on XLM/USD, settled automatically by a live price feed.
+              Yes-or-no markets on the price of XLM, on the Stellar test network.
             </p>
           </div>
 
@@ -37,15 +38,33 @@ export function LandingFooter() {
                 </li>
               </ul>
             </div>
+            <div>
+              <h2 className="mb-3 font-semibold text-[var(--ink)]">About</h2>
+              <ul className="space-y-2 text-[var(--muted)]">
+                <li>
+                  <Link href="/terms" className="transition-colors hover:text-[var(--ink)]">
+                    Terms
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/privacy" className="transition-colors hover:text-[var(--ink)]">
+                    Privacy
+                  </Link>
+                </li>
+                <li>
+                  <a href={githubUrl} className="transition-colors hover:text-[var(--ink)]">
+                    Source code
+                  </a>
+                </li>
+              </ul>
+            </div>
           </nav>
         </div>
 
         <p className="mt-10 max-w-3xl border-t border-[var(--line)] pt-6 text-xs leading-relaxed text-[var(--faint)]">
-          Polaris is experimental software on Stellar testnet. Prediction market positions can
-          lose value, including your full stake. Nothing here is financial advice, and Polaris may
-          not be available or appropriate in every jurisdiction — check your local regulations
-          before trading. This placeholder disclaimer needs a real legal review before any
-          production launch.
+          Polaris is experimental software on the Stellar test network. Test XLM has no real value,
+          and the test network can be reset at any time, which erases wallets and balances. Nothing
+          here is financial advice.
         </p>
 
         <p className="mt-6 text-xs text-[var(--faint)]">© {new Date().getFullYear()} Polaris.</p>

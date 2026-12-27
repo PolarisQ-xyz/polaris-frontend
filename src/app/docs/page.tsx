@@ -1,101 +1,130 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Article, ArticleSection } from '@/components/landing/article';
+import { githubUrl } from '../site-config';
 
-export const metadata = { title: 'Polaris — Docs' };
+export const metadata: Metadata = {
+  title: 'How Polaris works',
+  description: 'How markets, prices, fees, sign-in and settlement work in the Polaris testnet beta.',
+  alternates: { canonical: '/docs' },
+};
 
 export default function DocsPage() {
   return (
-    <div className="mx-auto max-w-3xl px-6 py-12 text-[var(--ink)]">
-      <Link href="/trade" className="text-sm text-[var(--accent-ink)] underline">
-        ← back to app
-      </Link>
-      <h1 className="mt-4 mb-2 text-3xl font-bold">Polaris</h1>
-      <p className="mb-8 text-[var(--muted)]">
-        A fully-collateralized binary prediction market on XLM/USD, settled by Pyth Lazer.
-      </p>
-
-      <section className="mb-8">
-        <h2 className="mb-2 text-xl font-semibold">What this is</h2>
-        <p className="mb-2 text-sm leading-relaxed">
-          Bet YES or NO on whether XLM/USD will be at or above a strike price at a fixed expiry.
-          Every stake is minted as a matched YES+NO share pair against locked collateral (native
-          XLM) — never a shared pool you hope has a winner on the other side. A constant-product
-          AMM between the YES and NO reserves gives continuous, live-updating implied odds and
-          lets you exit a position before expiry, not just hold to resolution.
+    <Article
+      title="How Polaris works"
+      intro="Yes-or-no markets on the price of XLM. This is a beta on the Stellar test network, and the XLM in it has no real value."
+    >
+      <ArticleSection title="Markets">
+        <p>
+          Each market asks whether XLM will be at or above a set price, in US dollars, at a set
+          time. You buy YES or NO shares with test XLM. After the close, each winning share can be
+          redeemed for 1 test XLM and losing shares pay nothing.
         </p>
-        <p className="text-sm leading-relaxed">
-          At expiry, anyone can submit a Pyth Lazer-signed price update; the contract verifies the
-          signature on-chain and marks the winning side. If nothing ever gets settled — the oracle
-          is down, whatever — anyone can permissionlessly cancel after a grace period, and both
-          sides redeem 1:1. There is no scenario where funds are stuck.
+        <p>
+          The final price is rounded to the nearest cent before it is compared. In a $0.11 market, a
+          price of $0.106 rounds to $0.11, so YES wins.
         </p>
-      </section>
+      </ArticleSection>
 
-      <section className="mb-8">
-        <h2 className="mb-2 text-xl font-semibold">Signing in</h2>
-        <p className="text-sm leading-relaxed">
-          No browser extension, no seed phrase. &ldquo;Sign in with passkey&rdquo; registers a
-          WebAuthn credential (Face ID / Touch ID / Windows Hello / a hardware key) and deploys a
-          Soroban smart-wallet contract for it — a custom account whose <code>__check_auth</code>{' '}
-          verifies your passkey&rsquo;s secp256r1 signature on-chain. The app pays the deploy fee
-          and every trade&rsquo;s transaction fee; you never need to hold XLM just to interact.
+      <ArticleSection title="Prices and fees">
+        <p>
+          You trade against a pool of YES and NO shares, not against another person. Your trade
+          moves the odds, and a large trade moves them more. The pool starts with test XLM from the
+          Polaris treasury.
         </p>
-      </section>
-
-      <section className="mb-8">
-        <h2 className="mb-2 text-xl font-semibold">The trade mechanics</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed">
+        <ul>
           <li>
-            <strong>Buy</strong> — locks collateral, mints an equal YES+NO pair, then swaps the
-            unwanted side into more of the wanted side via the AMM. You get more shares than a
-            plain split, priced by current implied odds.
+            <strong>Buying</strong> locks your XLM in the contract, creates the same number of YES
+            and NO shares, and swaps the side you don&rsquo;t want for more of the side you do.
           </li>
           <li>
-            <strong>Sell</strong> — the reverse, solved as a single closed-form trade rather than
-            &ldquo;swap then merge&rdquo;, which breaks when you&rsquo;re selling an entire
-            one-sided position (see the contracts repo for why).
+            <strong>Selling</strong> swaps your shares back for XLM at the current odds. You can sell
+            until the market closes, unless trading is paused or your sale is too large for the
+            pool.
           </li>
           <li>
-            <strong>Redeem</strong> — after resolution, winning shares pay 1:1 in collateral;
-            losing shares pay nothing. After a cancellation, both sides pay 1:1.
+            <strong>Fees</strong> are taken from each buy and sell. The rate is currently up to 1%
+            and falls towards 0.2% as more XLM goes into the market. Fees stay in the pool, and the
+            pool goes to the Polaris treasury when the market settles or is cancelled.
           </li>
         </ul>
-      </section>
+      </ArticleSection>
 
-      <section className="mb-8">
-        <h2 className="mb-2 text-xl font-semibold">What &ldquo;portfolio&rdquo; actually shows</h2>
-        <p className="text-sm leading-relaxed">
-          Position values here are either an exact redeemable amount (for a resolved or cancelled
-          market — this matches what <code>redeem()</code> would actually pay, exactly) or a
-          mark-to-market estimate at the current AMM price (for an open market — actually selling
-          a large position would move the price, so this is an estimate, not a guaranteed exit
-          value). This build doesn&rsquo;t index historical trades, so it can&rsquo;t show
-          cost-basis-based realized P&amp;L across a position you&rsquo;ve partially bought and
-          sold over time — that would need an event indexer this system doesn&rsquo;t have.
+      <ArticleSection title="Settlement">
+        <p>
+          The result comes from Reflector, a price feed on the Stellar network. The contract can
+          also take a price in the Pyth format, but only if it is close to Reflector&rsquo;s. The
+          Polaris server normally submits the result, and anyone else can too.
         </p>
-      </section>
+        <p>
+          If a market is still not settled after its grace period, currently one hour, anyone can
+          cancel it. Every share then pays 0.5 test XLM, whichever side it is on. That can be more
+          or less than you paid.
+        </p>
+      </ArticleSection>
 
-      <section className="mb-8">
-        <h2 className="mb-2 text-xl font-semibold">Trust model</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed">
-          <li>Funds only ever move via contract logic — no admin function touches user funds.</li>
-          <li>Settlement prices are verified on-chain; the backend is an untrusted relay.</li>
-          <li>Cancellation after grace period is permissionless — liveness never depends on one party.</li>
+      <ArticleSection title="Perpetual markets">
+        <p>
+          A perpetual market has no price question and no closing date. You trade YES and NO against
+          a pool, and the odds only reflect other people&rsquo;s trades. When the admin ends the
+          market, every share pays 0.5 test XLM.
+        </p>
+      </ArticleSection>
+
+      <ArticleSection title="Signing in">
+        <p>
+          Your account is a wallet contract on the test network. We pay to create it and we pay the
+          network fee for each trade. We also ask the test network&rsquo;s faucet to put test XLM in
+          it.
+        </p>
+        <ul>
           <li>
-            The passkey smart-wallet pattern is adapted from a published reference
-            implementation and grounded in real, self-verified cryptography, but has not had an
-            independent security review — don&rsquo;t treat this as production-grade custody.
+            <strong>Passkey:</strong> your device or passkey manager holds the private key and signs
+            each trade. If you lose the passkey, we can&rsquo;t recover the wallet.
+          </li>
+          <li>
+            <strong>Email:</strong> our server creates and holds the private key, encrypted, and
+            signs trades for you after you sign in with a code. This is a custodial wallet: we could
+            move what is in it, and so could anyone who broke into our server.
           </li>
         </ul>
-      </section>
+      </ArticleSection>
 
-      <section>
-        <h2 className="mb-2 text-xl font-semibold">Repos</h2>
-        <p className="text-sm leading-relaxed">
-          <code>polaris-contracts</code> (Rust/Soroban), <code>polaris-oracle</code> (NestJS
-          settlement automation + passkey relay), <code>polaris-frontend</code> (this app). Each
-          has its own README with the details this page glosses over.
+      <ArticleSection title="What you have to trust">
+        <ul>
+          <li>
+            An admin key can pause buying and selling in a market. Settling, cancelling and
+            redeeming still work while it is paused.
+          </li>
+          <li>The admin can lower a market&rsquo;s fee but can&rsquo;t raise it.</li>
+          <li>The admin has no function to withdraw the XLM locked in a market.</li>
+          <li>The admin can end a perpetual market at any time.</li>
+          <li>This website depends on the Polaris server to read markets and send your trades.</li>
+          <li>
+            The contracts, including the wallet contract, have not had an external security audit.
+          </li>
+          <li>
+            The test network can be reset at any time. A reset erases every wallet, market and
+            balance.
+          </li>
+        </ul>
+      </ArticleSection>
+
+      <ArticleSection title="Portfolio values">
+        <p>
+          For an open market, the value shown is an estimate at the current odds. Selling a large
+          position moves the odds, so you would get less. For a settled or cancelled market, it is
+          the amount you can redeem.
         </p>
-      </section>
-    </div>
+      </ArticleSection>
+
+      <ArticleSection title="Source code">
+        <p>
+          The contracts, server and website are open source on <a href={githubUrl}>GitHub</a>. See
+          also the <Link href="/terms">terms</Link> and <Link href="/privacy">privacy</Link> pages.
+        </p>
+      </ArticleSection>
+    </Article>
   );
 }

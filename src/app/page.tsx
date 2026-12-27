@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { TestnetNotice } from '@/components/testnet-notice';
 import { LandingHeader } from '@/components/landing/landing-header';
 import { Hero } from '@/components/landing/hero';
 import { TrustStrip } from '@/components/landing/trust-strip';
@@ -11,16 +12,21 @@ import { FinalCta } from '@/components/landing/final-cta';
 import { LandingFooter } from '@/components/landing/landing-footer';
 
 export const metadata: Metadata = {
-  title: 'Polaris — Predict XLM. No wallet required.',
-  description:
-    'A fully-collateralized prediction market on XLM/USD, settled automatically by a live price feed. Sign in with a passkey — no browser extension, no seed phrase.',
+  alternates: { canonical: '/' },
 };
 
 export default function LandingPage() {
   return (
     <>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--surface)] focus:px-4 focus:py-2 focus:shadow-lg"
+      >
+        Skip to content
+      </a>
+      <TestnetNotice />
       <LandingHeader />
-      <main>
+      <main id="main" tabIndex={-1} className="outline-none">
         <Hero />
         <TrustStrip />
         <HowItWorks />

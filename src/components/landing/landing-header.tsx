@@ -52,7 +52,7 @@ export function LandingHeader() {
         </nav>
 
         <Link href="/trade" className={cn(buttonVariants({ variant: 'primary', size: 'sm' }))}>
-          Launch app
+          Open app
         </Link>
       </div>
     </header>
