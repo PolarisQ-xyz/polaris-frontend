@@ -19,7 +19,7 @@ export function EmbedCodeButton({ contractId }: { contractId: string }) {
   const snippet = `<iframe
   src="${origin}/embed/${contractId}"
   allow="publickey-credentials-get *; publickey-credentials-create *"
-  width="360" height="420"
+  width="360" height="560"
   style="border:0;border-radius:16px;overflow:hidden"
   title="Polaris market"
 ></iframe>`;

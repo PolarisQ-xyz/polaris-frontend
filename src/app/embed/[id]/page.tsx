@@ -1,35 +1,21 @@
 'use client';
 
-import { use, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, messageFromApiError } from '@/lib/api';
+import { use } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api, errorStatus } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
-import { callAsWallet } from '@/lib/passkey-wallet';
 import { Card, CardBody } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { ErrorState, Loading, Skeleton } from '@/components/ui/feedback';
 import { OddsBar } from '@/components/odds-bar';
-import { AuthControls } from '@/components/auth-controls';
 import { ResultReveal } from '@/components/result-reveal';
-import {
-  centsToUsd,
-  statusLabel,
-  stroopsToXlm,
-  xlmToStroops,
-  shortAddress,
-  isPollableStatus,
-  RESOLUTION_POLL_MS,
-} from '@/lib/format';
-import { estimateBuyOut, withSlippageTolerance } from '@/lib/amm';
-import type { MarketStatus } from '@/lib/portfolio';
+import { PositionLine, TradeFormSkeleton } from '@/components/trade-card';
+import { TradeForm, TradeStatus } from '@/components/trade-form';
+import { centsToUsd, formatCountdown, isPollableStatus, RESOLUTION_POLL_MS } from '@/lib/format';
+import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
+import { isTradable } from '@/lib/rank-markets';
 import { useNextRound } from '@/lib/use-next-round';
-
-const SLIPPAGE_TOLERANCE_BPS = 200; // 2%
-
-const STEP_LABEL: Record<string, string> = {
-  passkey: 'Confirm Face ID / Touch ID…',
-  deploying: 'Setting up your account…',
-  done: 'Ready',
-};
+import { useNow } from '@/lib/use-now';
+import { useTrade } from '@/lib/use-trade';
 
 /**
  * The embeddable version of the market detail page — meant to run inside a
@@ -41,6 +27,13 @@ const STEP_LABEL: Record<string, string> = {
  * place — see this repo's README for why the widget couldn't live on
  * `polaris-oracle` instead without breaking that.
  *
+ * Browsers give a framed page its own empty storage, so a visitor signed in
+ * on the main site isn't signed in here. "Sign in" with their passkey finds
+ * the same wallet through the backend.
+ *
+ * The page around this one is untrusted: `alwaysConfirm` puts a review step
+ * showing side, amount and payout in front of every trade.
+ *
  * The embedding page's `<iframe>` tag MUST include
  * `allow="publickey-credentials-get *; publickey-credentials-create *"` or
  * every passkey prompt in here silently fails — see the "Get embed code"
@@ -49,238 +42,146 @@ const STEP_LABEL: Record<string, string> = {
  */
 export default function EmbedMarketPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { wallet, connecting, creationStep, error: walletError, webauthnSupported, createWallet, cancelCreation } =
-    useWallet();
-  const queryClient = useQueryClient();
+  const { wallet } = useWallet();
+  const trade = useTrade('market');
+  const now = useNow();
 
-  const [side, setSide] = useState<'Yes' | 'No'>('Yes');
-  const [amount, setAmount] = useState('10');
-  const [busy, setBusy] = useState(false);
-  const [txResult, setTxResult] = useState<string | null>(null);
-  const [txError, setTxError] = useState<string | null>(null);
-  // Manual escape hatch to the email flow — shown after a live passkey
-  // attempt fails (walletError set with no wallet yet), or forced on
-  // whenever this browser/webview has no WebAuthn API at all.
-  const [preferEmail, setPreferEmail] = useState(false);
-  const showEmailFallback = !wallet && (preferEmail || !webauthnSupported);
-
-  const { data: market } = useQuery({
+  const marketQuery = useQuery({
     queryKey: ['market', id],
     queryFn: () => api.getMarket(id),
     refetchInterval: (query) => (isPollableStatus(query.state.data?.status) ? RESOLUTION_POLL_MS : false),
   });
+  const market = marketQuery.data;
+  const open = !!market && isTradable(market, now);
   const { data: price } = useQuery({
     queryKey: ['price', id],
     queryFn: () => api.getPrice(id),
     refetchInterval: 15_000,
-    enabled: market?.status === 'watching',
+    enabled: open,
   });
-  const { data: state } = useQuery({
+  const stateQuery = useQuery({
     queryKey: ['state', id],
     queryFn: () => api.getMarketState(id),
-    // Was gated to only fetch while 'watching' — but the result moment
-    // needs the resolved state (final price, pool balances) right after
-    // expiry too, not just while trading is still open.
+    // Not only while open: the result needs the resolved state too.
     refetchInterval: isPollableStatus(market?.status) ? RESOLUTION_POLL_MS : false,
   });
-  const { data: fee } = useQuery({
+  const feeQuery = useQuery({
     queryKey: ['fee', id],
     queryFn: () => api.getFee(id),
-    enabled: market?.status === 'watching',
+    enabled: open,
     refetchInterval: 15_000,
   });
   const { data: position } = useQuery({
     queryKey: ['position', id, wallet?.address],
     queryFn: () => api.getPosition(id, wallet!.address),
     enabled: !!wallet,
+    refetchInterval: open ? 30_000 : false,
   });
   const nextRound = useNextRound(market);
 
-  const payoutPreview = useMemo(() => {
-    if (!state || !fee) return null;
-    try {
-      const stroops = xlmToStroops(amount);
-      if (stroops <= 0n) return null;
-      const bonus = estimateBuyOut(side, stroops, BigInt(state.poolYes), BigInt(state.poolNo), fee.feeBps);
-      return stroopsToXlm((stroops + bonus).toString());
-    } catch {
-      return null;
-    }
-  }, [amount, side, state, fee]);
-
-  if (!market) {
+  const failed = [marketQuery, stateQuery, feeQuery].filter((q) => q.isError && !q.data);
+  if (failed.length > 0) {
+    const missing = [400, 404].includes(errorStatus(marketQuery.error) ?? 0);
     return (
-      <div className="p-4 text-sm text-[var(--muted)]">Loading…</div>
+      <main className="p-3">
+        <ErrorState
+          title={missing ? "This market doesn't exist" : "Couldn't load this market"}
+          onRetry={() => failed.forEach((q) => void q.refetch())}
+          retrying={failed.some((q) => q.isFetching)}
+        />
+      </main>
     );
   }
 
-  const isOpen = market.status === 'watching';
-  const pos = position ? { yes: BigInt(position.yes), no: BigInt(position.no) } : null;
-  const onChainStatus = (state?.status ?? null) as MarketStatus | null;
-
-  async function handleTrade() {
-    if (!state || !fee) return;
-    setTxError(null);
-    setTxResult(null);
-
-    let activeWallet = wallet;
-    if (!activeWallet) {
-      activeWallet = await createWallet('bettor');
-      if (!activeWallet) return;
-    }
-
-    setBusy(true);
-    try {
-      const stroops = xlmToStroops(amount);
-      const estimate = estimateBuyOut(
-        side,
-        stroops,
-        BigInt(state.poolYes),
-        BigInt(state.poolNo),
-        fee.feeBps,
-      );
-      const minSharesOut = withSlippageTolerance(estimate, SLIPPAGE_TOLERANCE_BPS);
-      const { txHash } = await callAsWallet(activeWallet, id, 'buy', {
-        prediction: side,
-        collateral_amount: stroops.toString(),
-        min_shares_out: minSharesOut.toString(),
-      });
-      setTxResult(txHash);
-      await queryClient.invalidateQueries({ queryKey: ['price', id] });
-    } catch (err) {
-      setTxError(messageFromApiError(err));
-    } finally {
-      setBusy(false);
-    }
+  const state = stateQuery.data;
+  if (!market || !state || (open && !feeQuery.data)) {
+    return (
+      <main className="p-3">
+        <Card>
+          <CardBody className="space-y-3 p-4">
+            <Loading label="Loading market">
+              <Skeleton className="h-6 w-2/3" />
+            </Loading>
+            <TradeFormSkeleton />
+          </CardBody>
+        </Card>
+      </main>
+    );
   }
 
+  const pos = position ? { yes: BigInt(position.yes), no: BigInt(position.no) } : null;
+  const holds = !!pos && (pos.yes > 0n || pos.no > 0n);
+  const outcome: MarketStatus | null = state.status === 'Open' ? null : state.status;
+
   return (
-    <div className="p-3">
+    <main className="p-3">
       <Card>
         <CardBody className="space-y-3 p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between text-xs text-[var(--muted)]">
             <a
-              href={typeof window !== 'undefined' ? `${window.location.origin}/market/${id}` : '#'}
+              href={`/market/${id}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--faint)] hover:text-[var(--accent-ink)]"
+              className="flex min-h-11 items-center gap-1.5 font-semibold hover:text-[var(--accent-ink)]"
             >
               <span
-                className="flex h-4 w-4 items-center justify-center rounded text-white"
-                style={{ background: 'linear-gradient(135deg, #5b4fe0, #8b7bff)', fontSize: 9 }}
+                aria-hidden
+                className="flex h-4 w-4 items-center justify-center rounded text-[9px] text-white"
+                style={{ background: 'linear-gradient(135deg, #5b4fe0, #8b7bff)' }}
               >
                 ◈
               </span>
               Polaris
             </a>
-            {!isOpen && <span className="text-xs text-[var(--faint)]">{statusLabel(market.status)}</span>}
+            <span>{open ? `closes in ${formatCountdown(market.expiry, now)}` : 'closed'}</span>
           </div>
 
-          <h2 className="text-sm font-semibold leading-snug">
-            XLM ≥ {centsToUsd(market.strikePriceCents)}?
-          </h2>
-          <p className="-mt-1.5 text-[10px] text-[var(--faint)]">
-            Can&rsquo;t lose more than you stake &mdash; funds are locked until the market settles.
-          </p>
+          <h1 className="text-sm font-semibold leading-snug">
+            Will XLM be at or above {centsToUsd(market.strikePriceCents)} when this closes?
+          </h1>
 
-          {price && <OddsBar yesBps={price.yesBps} noBps={price.noBps} />}
+          {price && open && <OddsBar yesBps={price.yesBps} noBps={price.noBps} />}
 
-          {!isOpen ? (
-            pos && (pos.yes > 0n || pos.no > 0n) && onChainStatus && onChainStatus !== 'Open' ? (
+          {open && !outcome ? (
+            <TradeForm
+              kind="market"
+              contractId={id}
+              poolYes={BigInt(state.poolYes)}
+              poolNo={BigInt(state.poolNo)}
+              feeBps={feeQuery.data!.feeBps}
+              position={pos}
+              trade={trade}
+              alwaysConfirm
+            />
+          ) : outcome && holds ? (
+            <>
               <ResultReveal
-                status={onChainStatus}
+                status={outcome}
                 position={pos}
                 compact
                 nextRoundHref={nextRound ? `/embed/${nextRound.contractId}` : undefined}
               />
-            ) : (
-              <p className="text-xs text-[var(--muted)]">Trading closed.</p>
-            )
-          ) : showEmailFallback ? (
-            <AuthControls compact />
+              {redeemableValue(outcome, pos) > 0n && (
+                <a
+                  href={`/market/${id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-11 items-center justify-center text-sm font-semibold text-[var(--accent-ink)] underline"
+                >
+                  Collect on Polaris
+                </a>
+              )}
+            </>
           ) : (
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  size="sm"
-                  variant={side === 'Yes' ? 'yes' : 'outline'}
-                  onClick={() => setSide('Yes')}
-                >
-                  YES
-                </Button>
-                <Button size="sm" variant={side === 'No' ? 'no' : 'outline'} onClick={() => setSide('No')}>
-                  NO
-                </Button>
-              </div>
-              <input
-                className="h-8 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 text-xs"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                inputMode="decimal"
-                placeholder="XLM amount"
-              />
-              {payoutPreview && (
-                <p className="text-[10px] text-[var(--faint)]">
-                  You get <span className="font-semibold text-[var(--ink)]">{payoutPreview} XLM</span> if {side.toUpperCase()} wins
-                </p>
-              )}
-              <Button
-                size="sm"
-                className="w-full"
-                variant={side === 'Yes' ? 'yes' : 'no'}
-                onClick={handleTrade}
-                disabled={busy || connecting || !state || !fee || !payoutPreview}
-              >
-                {connecting
-                  ? creationStep
-                    ? STEP_LABEL[creationStep]
-                    : 'Setting up…'
-                  : busy
-                    ? wallet?.kind === 'email'
-                      ? 'Placing bet…'
-                      : 'Confirm with passkey…'
-                    : `Buy ${side}`}
-              </Button>
-              {connecting ? (
-                <button
-                  type="button"
-                  onClick={cancelCreation}
-                  className="block w-full text-center text-[10px] text-[var(--faint)] underline"
-                >
-                  Cancel
-                </button>
-              ) : (
-                !wallet && (
-                  <p className="text-center text-[10px] text-[var(--faint)]">
-                    No XLM needed &mdash; just Face ID / Touch ID, the first time you buy
-                  </p>
-                )
-              )}
-            </div>
-          )}
-
-          {(txResult || txError || walletError) && (
-            <p
-              className={`text-[10px] ${txError || walletError ? 'text-[var(--no)] break-all' : 'text-[var(--yes)]'}`}
-            >
-              {txError ?? walletError ?? (
-                <>
-                  Confirmed <span className="text-[var(--faint)]">— ref {shortAddress(txResult!)}</span>
-                </>
-              )}
+            <p className="text-sm text-[var(--muted)]">
+              {outcome ? 'Trading is closed.' : 'Trading has closed. Waiting for the result.'}
             </p>
           )}
-          {walletError && !wallet && !showEmailFallback && (
-            <button
-              type="button"
-              onClick={() => setPreferEmail(true)}
-              className="text-[10px] text-[var(--faint)] underline"
-            >
-              Try email instead
-            </button>
-          )}
+
+          {holds && <PositionLine yes={pos.yes} no={pos.no} />}
+          <TradeStatus result={trade.result} />
         </CardBody>
       </Card>
-    </div>
+    </main>
   );
 }

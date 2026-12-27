@@ -22,7 +22,7 @@ describe('rankMarkets', () => {
     const soon = market({ contractId: 'CSOON', expiry: 1000 });
     const mid = market({ contractId: 'CMID', expiry: 2000 });
 
-    const ranked = rankMarkets([late, soon, mid]);
+    const ranked = rankMarkets([late, soon, mid], 0);
 
     expect(ranked.map((m) => m.contractId)).toEqual(['CSOON', 'CMID', 'CLATE']);
   });
@@ -33,19 +33,24 @@ describe('rankMarkets', () => {
     const cancelled = market({ contractId: 'CCANCELLED', status: 'cancelled', expiry: 2000 });
     const pending = market({ contractId: 'CPENDING', status: 'pending', expiry: 1500 });
 
-    const ranked = rankMarkets([open, settled, cancelled, pending]);
+    const ranked = rankMarkets([open, settled, cancelled, pending], 0);
 
     expect(ranked.map((m) => m.contractId)).toEqual(['COPEN']);
   });
 
+  it('drops a market that expired but has not settled yet, which the contract no longer trades', () => {
+    const list = [market({ contractId: 'CEXPIRED', expiry: 1000 }), market({ contractId: 'COPEN', expiry: 1001 })];
+    expect(rankMarkets(list, 1_000_000).map((m) => m.contractId)).toEqual(['COPEN']);
+  });
+
   it('returns an empty list when nothing is open', () => {
-    expect(rankMarkets([market({ status: 'settled' })])).toEqual([]);
+    expect(rankMarkets([market({ status: 'settled' })], 0)).toEqual([]);
   });
 
   it('does not mutate the input array', () => {
     const list = [market({ contractId: 'A', expiry: 2000 }), market({ contractId: 'B', expiry: 1000 })];
     const originalOrder = list.map((m) => m.contractId);
-    rankMarkets(list);
+    rankMarkets(list, 0);
     expect(list.map((m) => m.contractId)).toEqual(originalOrder);
   });
 });
