@@ -11,7 +11,7 @@ import { cn } from '@/lib/cn';
 import { shortAddress, stroopsToXlm, stroopsToXlmExact } from '@/lib/format';
 import type { ContractKind } from '@/lib/portfolio-contracts';
 import type { Position } from '@/lib/portfolio';
-import { quoteTrade, SLIPPAGE_TOLERANCE_BPS, type Side } from '@/lib/quote';
+import { quoteTrade, SLIPPAGE_TOLERANCE_BPS, type Quote, type Side } from '@/lib/quote';
 import type { TradeCall, TradeResult, useTrade } from '@/lib/use-trade';
 import { useWallet } from '@/lib/wallet-provider';
 
@@ -114,6 +114,9 @@ export function TradeForm({
     });
   }
 
+  /** What was sent. Shown until it's done, because the live quote moves as soon as the trade lands. */
+  const [sent, setSent] = useState<Quote | null>(null);
+
   async function submit() {
     if (!quote.ok || !wallet) return;
     const text =
@@ -122,12 +125,14 @@ export function TradeForm({
           ? `Bet placed. You get about ${stroopsToXlm(quote.receive)} XLM if ${sideName} wins.`
           : `Bought about ${stroopsToXlm(quote.receive)} ${sideName} shares.`
         : `Sold. About ${stroopsToXlm(quote.receive)} XLM is back in your balance.`;
+    setSent(quote);
     const ok = await run(
       wallet,
       { contractId, fn: mode, args: quote.args },
       text,
       mode === 'buy' && collect > 0n ? collectFirst!.call : undefined,
     );
+    setSent(null);
     setReviewing(false);
     setCameFromSignIn(false);
     if (ok) {
@@ -152,31 +157,34 @@ export function TradeForm({
   }
 
   if (reviewing && wallet) {
+    const shown = sent ?? quote;
     return (
       <div className="space-y-3">
         <div role="status">
-          <p className="text-sm font-semibold">{cameFromSignIn ? "You're signed in. Now confirm:" : 'Check and confirm:'}</p>
-          {cameFromSignIn && <p className="text-xs text-[var(--muted)]">Nothing has been placed yet.</p>}
+          <p className="text-sm font-semibold">
+            {busy ? 'Your trade:' : cameFromSignIn ? "You're signed in. Now confirm:" : 'Check and confirm:'}
+          </p>
+          {cameFromSignIn && !busy && <p className="text-xs text-[var(--muted)]">Nothing has been placed yet.</p>}
         </div>
         <dl className="space-y-1.5 rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm">
           <Row label={mode === 'buy' ? 'Buying' : 'Selling'}>
             <span className={side === 'Yes' ? 'text-[var(--yes)]' : 'text-[var(--no)]'}>{sideName}</span>
           </Row>
           <Row label={mode === 'buy' ? 'You pay' : 'Shares'}>
-            {quote.ok ? stroopsToXlmExact(quote.amount) : amount} {mode === 'buy' ? 'XLM' : sideName}
+            {shown.ok ? stroopsToXlmExact(shown.amount) : amount} {mode === 'buy' ? 'XLM' : sideName}
           </Row>
-          {quote.ok && (
+          {shown.ok && (
             <>
               <Row label={mode === 'sell' ? 'You receive' : kind === 'market' ? `If ${sideName} wins` : 'You get'}>
-                ≈ {stroopsToXlm(quote.receive)} {unit}
+                ≈ {stroopsToXlm(shown.receive)} {unit}
               </Row>
               <Row label="At least">
-                {stroopsToXlm(quote.atLeast)} {unit}
+                {stroopsToXlm(shown.atLeast)} {unit}
               </Row>
             </>
           )}
         </dl>
-        {!quote.ok && <QuoteProblem quote={quote} id={messageId} address={wallet.address} />}
+        {!shown.ok && <QuoteProblem quote={shown} id={messageId} address={wallet.address} />}
         <ConfirmButton
           guarded={alwaysConfirm}
           variant={side === 'Yes' ? 'yes' : 'no'}
