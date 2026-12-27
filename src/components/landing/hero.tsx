@@ -33,7 +33,7 @@ export function Hero() {
 
           <div className="mt-9 flex flex-wrap items-center gap-4">
             <Link
-              href="/?new=1"
+              href="/trade?new=1"
               className={cn(buttonVariants({ variant: 'primary', size: 'lg' }), 'shadow-lg shadow-[#5b4fe033]')}
             >
               Create your account

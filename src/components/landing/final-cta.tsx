@@ -14,7 +14,7 @@ export function FinalCta() {
           No download, no seed phrase, no waiting for a claim transaction.
         </p>
         <div className="mt-8">
-          <Link href="/?new=1" className={cn(buttonVariants({ variant: 'primary', size: 'lg' }))}>
+          <Link href="/trade?new=1" className={cn(buttonVariants({ variant: 'primary', size: 'lg' }))}>
             Create your account
           </Link>
         </div>

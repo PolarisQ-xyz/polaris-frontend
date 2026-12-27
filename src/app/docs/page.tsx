@@ -5,7 +5,7 @@ export const metadata = { title: 'Polaris — Docs' };
 export default function DocsPage() {
   return (
     <div className="mx-auto max-w-3xl px-6 py-12 text-[var(--ink)]">
-      <Link href="/" className="text-sm text-[var(--accent-ink)] underline">
+      <Link href="/trade" className="text-sm text-[var(--accent-ink)] underline">
         ← back to app
       </Link>
       <h1 className="mt-4 mb-2 text-3xl font-bold">Polaris</h1>

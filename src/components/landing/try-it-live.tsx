@@ -43,7 +43,7 @@ export function TryItLive() {
                 No market is featured here yet — but every market in the app is embeddable exactly
                 like this.
               </p>
-              <Link href="/" className={cn(buttonVariants({ variant: 'primary', size: 'md' }))}>
+              <Link href="/trade" className={cn(buttonVariants({ variant: 'primary', size: 'md' }))}>
                 Browse live markets
               </Link>
             </CardBody>

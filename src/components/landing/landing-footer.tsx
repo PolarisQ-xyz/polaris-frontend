@@ -6,7 +6,7 @@ export function LandingFooter() {
       <div className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
         <div className="flex flex-col gap-8 sm:flex-row sm:justify-between">
           <div className="max-w-sm">
-            <Link href="/welcome" className="flex items-center gap-2 text-base font-bold">
+            <Link href="/" className="flex items-center gap-2 text-base font-bold">
               <span
                 aria-hidden
                 className="flex h-7 w-7 items-center justify-center rounded-lg text-white text-sm"
@@ -26,7 +26,7 @@ export function LandingFooter() {
               <h2 className="mb-3 font-semibold text-[var(--ink)]">Product</h2>
               <ul className="space-y-2 text-[var(--muted)]">
                 <li>
-                  <Link href="/" className="transition-colors hover:text-[var(--ink)]">
+                  <Link href="/markets" className="transition-colors hover:text-[var(--ink)]">
                     Markets
                   </Link>
                 </li>

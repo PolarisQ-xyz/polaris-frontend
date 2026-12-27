@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Polaris',
     short_name: 'Polaris',
     description: 'A trustless prediction market on XLM/USD, settled by Pyth Lazer.',
-    start_url: '/markets',
+    start_url: '/trade',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
