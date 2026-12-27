@@ -3,120 +3,55 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useWallet } from '@/lib/wallet-provider';
-import { api } from '@/lib/api';
+import { api, type WatchedMarket } from '@/lib/api';
+import { AuthControls } from '@/components/auth-controls';
+import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { EmptyState, Loading, Skeleton } from '@/components/ui/feedback';
 import { centsToUsd, stroopsToXlm } from '@/lib/format';
-import { didWin, markToMarket, redeemableValue, type MarketStatus } from '@/lib/portfolio';
+import { usePortfolio, type PortfolioRow } from '@/lib/use-portfolio';
 
-function PositionRow({ contractId }: { contractId: string }) {
-  const { wallet } = useWallet();
-  const { data: market } = useQuery({ queryKey: ['market', contractId], queryFn: () => api.getMarket(contractId) });
-  const { data: state } = useQuery({ queryKey: ['state', contractId], queryFn: () => api.getMarketState(contractId) });
-  const { data: position } = useQuery({
-    queryKey: ['position', contractId, wallet?.address],
-    queryFn: () => api.getPosition(contractId, wallet!.address),
-    enabled: !!wallet,
-  });
-  const { data: price } = useQuery({
-    queryKey: ['price', contractId],
-    queryFn: () => api.getPrice(contractId),
-    enabled: state?.status === 'Open',
-  });
-
-  if (!market || !state || !position) return null;
-  const pos = { yes: BigInt(position.yes), no: BigInt(position.no) };
-  if (pos.yes === 0n && pos.no === 0n) return null;
-
-  const status = state.status as MarketStatus;
-  const value =
-    status === 'Open' && price ? markToMarket(pos, price.yesBps, price.noBps) : redeemableValue(status, pos);
-  const win = didWin(status, pos);
-
-  return (
-    <Link href={`/market/${contractId}`}>
-      <Card className="transition-shadow hover:shadow-md">
-        <CardBody className="flex items-center justify-between">
-          <div>
-            <div className="text-sm font-semibold">
-              Will XLM be ≥ {centsToUsd(market.strikePriceCents)}?
-            </div>
-            <div className="mt-1 text-xs text-[var(--muted)]">
-              {stroopsToXlm(pos.yes)} YES / {stroopsToXlm(pos.no)} NO
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-sm font-semibold">{stroopsToXlm(value)} XLM</div>
-            <div className="mt-1">
-              {win === true && <Badge tone="yes">won</Badge>}
-              {win === false && <Badge tone="no">lost</Badge>}
-              {win === null && <Badge tone={status === 'Open' ? 'accent' : 'neutral'}>{status === 'Open' ? 'mark-to-market' : status.toLowerCase()}</Badge>}
-            </div>
-          </div>
-        </CardBody>
-      </Card>
-    </Link>
-  );
+function RowBadge({ row }: { row: PortfolioRow }) {
+  if (row.status === 'Open') return <Badge tone="accent">open</Badge>;
+  if (row.status === 'Cancelled') return <Badge>{row.contractKind === 'market' ? 'cancelled' : 'ended'}</Badge>;
+  return row.won ? <Badge tone="yes">won</Badge> : <Badge tone="no">lost</Badge>;
 }
 
-/**
- * Perpetual analogue of `PositionRow` above — same shape, backed by the
- * parallel `/perpetuals` endpoint set (see `src/lib/api.ts`'s doc comment
- * on `WatchedPerpetual` for why this is a separate type/row rather than a
- * `market`-shaped union). A perpetual only ever has two states on-chain
- * (`Open`/`Terminated`, no strike/expiry/settle), so unlike a classic
- * market there's no resolved-yes/no outcome — just mark-to-market while
- * open, or the fixed termination payout once closed.
- */
-function PerpetualPositionRow({ contractId }: { contractId: string }) {
-  const { wallet } = useWallet();
-  const { data: perpetual } = useQuery({
-    queryKey: ['perpetual', contractId],
-    queryFn: () => api.getPerpetual(contractId),
+function PositionRow({ row, market: listed }: { row: PortfolioRow; market?: WatchedMarket }) {
+  const isMarket = row.contractKind === 'market';
+  const { data: fetched } = useQuery({
+    queryKey: ['market', row.contractId],
+    queryFn: () => api.getMarket(row.contractId),
+    enabled: isMarket && !listed,
   });
-  const { data: state } = useQuery({
-    queryKey: ['perpetualState', contractId],
-    queryFn: () => api.getPerpetualState(contractId),
-  });
-  const { data: position } = useQuery({
-    queryKey: ['perpetualPosition', contractId, wallet?.address],
-    queryFn: () => api.getPerpetualPosition(contractId, wallet!.address),
-    enabled: !!wallet,
-  });
-  const { data: price } = useQuery({
-    queryKey: ['perpetualPrice', contractId],
-    queryFn: () => api.getPerpetualPrice(contractId),
-    enabled: state?.status === 'Open',
-  });
-
-  if (!perpetual || !state || !position) return null;
-  const pos = { yes: BigInt(position.yes), no: BigInt(position.no) };
-  if (pos.yes === 0n && pos.no === 0n) return null;
-
-  const isOpen = state.status === 'Open';
-  // `Terminated` pays out the exact same 0.5-collateral-per-complementary-
-  // pair formula as a classic market's `Cancelled` case (see
-  // `PerpetualTradeCard`'s doc comment on `canRedeem`, and
-  // `polaris-contracts/README.md`'s "The perpetual contract") —
-  // `redeemableValue` only knows the classic-market status union, so
-  // `'Cancelled'` is the equivalent case here, not a re-derivation of the
-  // same math.
-  const value = isOpen && price ? markToMarket(pos, price.yesBps, price.noBps) : redeemableValue('Cancelled', pos);
+  const market = listed ?? fetched;
+  const title = isMarket
+    ? `XLM at or above ${market ? centsToUsd(market.strikePriceCents) : '…'}`
+    : 'XLM/USD perpetual';
+  const { yes, no } = row.position;
 
   return (
-    <Link href={`/perpetual/${contractId}`}>
+    <Link href={`/${isMarket ? 'market' : 'perpetual'}/${row.contractId}`} className="block">
       <Card className="transition-shadow hover:shadow-md">
-        <CardBody className="flex items-center justify-between">
-          <div>
-            <div className="text-sm font-semibold">XLM/USD perpetual</div>
+        <CardBody className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold">{title}</div>
             <div className="mt-1 text-xs text-[var(--muted)]">
-              {stroopsToXlm(pos.yes)} YES / {stroopsToXlm(pos.no)} NO
+              {[yes > 0n && `${stroopsToXlm(yes)} YES`, no > 0n && `${stroopsToXlm(no)} NO`].filter(Boolean).join(' / ')}
             </div>
           </div>
-          <div className="text-right">
-            <div className="text-sm font-semibold">{stroopsToXlm(value)} XLM</div>
-            <div className="mt-1">
-              <Badge tone={isOpen ? 'accent' : 'neutral'}>{isOpen ? 'mark-to-market' : 'terminated'}</Badge>
+          <div className="shrink-0 text-right">
+            <div className="text-sm font-semibold">
+              {row.status === 'Open' && '≈ '}
+              {stroopsToXlm(row.value)} XLM
+            </div>
+            <div className="mt-1 flex items-center justify-end gap-2">
+              {row.status !== 'Open' && row.value > 0n && (
+                <span className="text-xs font-semibold text-[var(--accent-ink)]">Collect →</span>
+              )}
+              <RowBadge row={row} />
             </div>
           </div>
         </CardBody>
@@ -126,29 +61,78 @@ function PerpetualPositionRow({ contractId }: { contractId: string }) {
 }
 
 export default function PortfolioPage() {
-  const { wallet } = useWallet();
-  const { data: markets } = useQuery({ queryKey: ['markets'], queryFn: api.listMarkets });
-  const { data: perpetuals } = useQuery({ queryKey: ['perpetuals'], queryFn: api.listPerpetuals });
+  const { wallet, restoring } = useWallet();
+  const { rows, loading, checking, unchecked, marketById, retry } = usePortfolio({ checkEverything: true });
 
-  if (!wallet) {
-    return <p className="text-sm text-[var(--muted)]">Sign in with a passkey to see your positions.</p>;
+  const skeleton = (
+    <Loading label="Loading your positions" className="space-y-3">
+      <Skeleton className="h-20" />
+      <Skeleton className="h-20" />
+    </Loading>
+  );
+
+  // Money waiting to be collected first, then live positions, then losses.
+  const rank = (r: PortfolioRow) => (r.status === 'Open' ? 1 : r.value > 0n ? 0 : 2);
+  const sorted = [...rows].sort((a, b) => rank(a) - rank(b));
+
+  let body: React.ReactNode;
+  if (restoring) body = skeleton;
+  else if (!wallet) {
+    body = (
+      <Card className="max-w-sm">
+        <CardBody>
+          <p className="mb-4 text-sm">Sign in to see your positions and collect your winnings.</p>
+          <AuthControls variant="panel" />
+        </CardBody>
+      </Card>
+    );
+  } else {
+    body = (
+      <>
+        {sorted.length > 0 && (
+          <p className="mb-4 text-sm text-[var(--muted)]">
+            Open positions show an estimate at current odds. Finished ones show exactly what you can collect.
+          </p>
+        )}
+        <div className="space-y-3">
+          {sorted.map((row) => (
+            <PositionRow key={`${row.contractKind}:${row.contractId}`} row={row} market={marketById.get(row.contractId)} />
+          ))}
+          {rows.length === 0 && (loading || checking) && skeleton}
+        </div>
+        {checking && rows.length > 0 && (
+          <p role="status" className="mt-4 text-sm text-[var(--muted)]">
+            Checking other markets for anything you hold…
+          </p>
+        )}
+        {unchecked !== 0 && (
+          <div role="alert" className="mt-4 text-sm">
+            <p>
+              {unchecked === 'all'
+                ? "We couldn't load the list of markets, so some positions may be missing."
+                : `We couldn't check ${unchecked} ${unchecked === 1 ? 'market' : 'markets'}, so some positions may be missing.`}
+            </p>
+            <Button variant="outline" className="mt-2" onClick={retry}>
+              Try again
+            </Button>
+          </div>
+        )}
+        {rows.length === 0 && !loading && !checking && unchecked === 0 && (
+          <EmptyState title="No positions yet">
+            <p>When you place a bet, it shows up here with its current value.</p>
+            <Link href="/trade" className={buttonVariants({ className: 'mt-5' })}>
+              Find a market
+            </Link>
+          </EmptyState>
+        )}
+      </>
+    );
   }
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-bold">Portfolio</h1>
-      <p className="mb-6 text-sm text-[var(--muted)]">
-        Values are marked at current implied price for open markets, or exact redeemable value once a
-        market resolves or is cancelled — see{' '}
-        <Link href="/docs" className="underline">
-          docs
-        </Link>{' '}
-        for what this build does and doesn&rsquo;t track.
-      </p>
-      <div className="space-y-3">
-        {markets?.map((m) => <PositionRow key={m.contractId} contractId={m.contractId} />)}
-        {perpetuals?.map((p) => <PerpetualPositionRow key={p.contractId} contractId={p.contractId} />)}
-      </div>
+      <h1 className="mb-4 text-2xl font-bold">Portfolio</h1>
+      {body}
     </div>
   );
 }
