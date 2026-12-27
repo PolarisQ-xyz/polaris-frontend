@@ -32,7 +32,7 @@ export function LandingHeader() {
       )}
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-        <Link href="/welcome" className="flex items-center gap-2 text-lg font-bold">
+        <Link href="/" className="flex items-center gap-2 text-lg font-bold">
           <span
             aria-hidden
             className="flex h-8 w-8 items-center justify-center rounded-lg text-white"
@@ -51,8 +51,8 @@ export function LandingHeader() {
           ))}
         </nav>
 
-        <Link href="/" className={cn(buttonVariants({ variant: 'primary', size: 'sm' }))}>
-          Launch app
+        <Link href="/trade" className={cn(buttonVariants({ variant: 'primary', size: 'sm' }))}>
+          Open app
         </Link>
       </div>
     </header>

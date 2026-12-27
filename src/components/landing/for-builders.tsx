@@ -1,10 +1,11 @@
+import { siteUrl } from '@/app/site-config';
 import { Reveal } from './reveal';
 
 // Line-wrapped so it never needs horizontal scroll to read — a newline
 // inside an HTML attribute value is just whitespace to the parser, so this
 // is still exactly what you'd paste in, not a display-only simplification.
 const SNIPPET = `<iframe
-  src="https://polaris.app/embed/<market-id>"
+  src="${siteUrl}/embed/<market-id>"
   allow="publickey-credentials-get *;
          publickey-credentials-create *"
   width="360"
@@ -23,20 +24,25 @@ export function ForBuilders() {
             Embed a market on your own site
           </h2>
           <p className="mt-4 max-w-md text-lg leading-relaxed text-[var(--ink-soft)]">
-            One iframe, one attribute for passkey permissions. The same wallet a visitor uses on
-            your site works everywhere else Polaris is embedded — it&rsquo;s a portable identity,
-            not a separate login per surface.
+            Paste one iframe. The <code className="text-base">allow</code> attribute lets visitors
+            use a passkey inside it. Some browsers keep embedded sites separate, so a visitor may
+            need to sign in again there. Each market page has its own snippet to copy.
           </p>
         </Reveal>
 
-        <Reveal delayMs={100}>
-          <div className="overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-sm">
+        <Reveal delayMs={100} className="min-w-0">
+          <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-sm">
             <div className="flex items-center gap-1.5 border-b border-[var(--line)] px-4 py-3">
               <span className="h-2.5 w-2.5 rounded-full bg-[var(--no)]/60" />
               <span className="h-2.5 w-2.5 rounded-full bg-[var(--warn)]/60" />
               <span className="h-2.5 w-2.5 rounded-full bg-[var(--yes)]/60" />
             </div>
-            <pre className="p-4 text-sm leading-relaxed">
+            <pre
+              tabIndex={0}
+              role="region"
+              aria-label="Embed code example"
+              className="overflow-x-auto p-4 text-sm leading-relaxed"
+            >
               <code>{SNIPPET}</code>
             </pre>
           </div>

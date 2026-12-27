@@ -1,13 +1,13 @@
 const ITEMS = [
-  'Fully collateralized',
-  'Settled by a live price feed',
-  'No house edge',
+  'Free test XLM',
+  'Settled by an on-chain price feed',
+  'Open-source contracts',
   'No seed phrase',
 ];
 
 export function TrustStrip() {
   return (
-    <section aria-label="Trust signals" className="border-y border-[var(--line)] bg-[var(--surface-2)]/50">
+    <section aria-label="At a glance" className="border-y border-[var(--line)] bg-[var(--surface-2)]/50">
       <ul className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-10 gap-y-3 px-5 py-5 text-sm font-medium text-[var(--ink-soft)] sm:justify-between sm:px-8">
         {ITEMS.map((item) => (
           <li key={item} className="flex items-center gap-2">

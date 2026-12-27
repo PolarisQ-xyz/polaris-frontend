@@ -2,26 +2,38 @@ import { Reveal } from './reveal';
 
 const QUESTIONS = [
   {
-    q: 'Is this gambling?',
-    a: 'Polaris is a prediction market — you take a position on a real-world price outcome, priced by supply and demand, not a house edge. That said, you can lose your full stake on the losing side, same as any market. Trade with money you can afford to lose.',
+    q: 'Is this real money?',
+    a: 'No. Polaris runs on the Stellar test network and uses test XLM, which is free and has no real value. You can’t deposit or cash out. Don’t send real funds to a Polaris wallet.',
   },
   {
-    q: "What happens if the price oracle goes down?",
-    a: "Settlement never depends on any single party staying online. If a market can't be settled by its expiry, anyone can permissionlessly trigger a full refund after a grace period — funds are never stuck waiting on us.",
+    q: 'Do I need to own crypto?',
+    a: 'No. When you first sign in, we create a wallet and ask the test network’s faucet to fund it. If the faucet is busy, your wallet may start empty.',
   },
   {
-    q: 'Do I need to already own crypto?',
-    a: "No wallet, no seed phrase, and no XLM required just to sign in — a passkey (Face ID, Touch ID, or a hardware key) creates a secure passkey account for you. You'll need a small amount of XLM to actually trade.",
+    q: 'What is the difference between passkey and email sign-in?',
+    a: 'With a passkey, only you hold the key that signs your trades. If you lose the passkey, we can’t recover the wallet. With email, our server holds the key (encrypted) and signs for you, so you are trusting us with that wallet.',
   },
   {
-    q: 'Is my money safe?',
-    a: 'Every position is fully collateralized — funds only ever move automatically, based on the market’s own rules, never through an admin key. The contracts are open source; see the docs for the full trust model and known limitations.',
+    q: 'What does a trade cost?',
+    a: 'There is a trading fee, currently up to 1% and falling towards 0.2% as more XLM goes into a market. It stays in the market’s pool, and the pool goes to the Polaris treasury when the market closes. We pay the network fees. If your side loses, your shares pay nothing.',
+  },
+  {
+    q: 'What can Polaris control?',
+    a: 'An admin key can pause buying and selling in a market, which also stops you selling early. It can lower the fee but not raise it. It can’t withdraw the XLM locked in a market. Perpetual markets have no closing date, so the admin decides when to end one, and each share then pays 0.5 test XLM.',
+  },
+  {
+    q: 'What if the price feed fails?',
+    a: 'If a market still hasn’t settled after the grace period (currently one hour), anyone can cancel it. Each share then pays 0.5 test XLM, so you may get back more or less than you paid.',
+  },
+  {
+    q: 'Has the code been audited?',
+    a: 'No. The contracts are open source, but they have not had an external security audit. This is one reason Polaris only runs on the test network.',
   },
 ];
 
 export function Faq() {
   return (
-    <section id="faq" className="mx-auto max-w-3xl px-5 py-24 sm:px-8">
+    <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 py-24 sm:px-8">
       <Reveal>
         <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
           Frequently asked questions

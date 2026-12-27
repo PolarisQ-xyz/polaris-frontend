@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useWallet } from '@/lib/wallet-provider';
 import { usePortfolio } from '@/lib/use-portfolio';
 import { AuthControls } from '@/components/auth-controls';
+import { TestnetNotice } from '@/components/testnet-notice';
 import { stroopsToXlm } from '@/lib/format';
 
 const NAV_LINK = 'inline-flex min-h-11 items-center hover:text-[var(--ink)]';
@@ -14,6 +15,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
+      <TestnetNotice />
       <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg)]/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-y-1 px-4 py-2 sm:py-3">
           <Link href="/trade" className="flex min-h-11 items-center gap-2 text-lg font-bold">

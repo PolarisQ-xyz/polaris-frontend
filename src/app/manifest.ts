@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { PWA_ACCENT, PWA_BACKGROUND } from '@/lib/pwa-icon';
+import { siteDescription } from './site-config';
 
 /** Makes Polaris installable to the home screen (Android and desktop Chrome; iOS uses apple-icon + appleWebApp metadata). */
 export default function manifest(): MetadataRoute.Manifest {
@@ -7,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'Polaris',
     short_name: 'Polaris',
-    description: 'A trustless prediction market on XLM/USD, settled by Pyth Lazer.',
-    start_url: '/markets',
+    description: siteDescription,
+    start_url: '/trade',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',

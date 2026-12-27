@@ -19,6 +19,10 @@ describe('web app manifest', () => {
     expect(m.start_url!.startsWith(m.scope ?? '/')).toBe(true);
   });
 
+  it('opens on the app, not the landing page', () => {
+    expect(m.start_url).toBe('/trade');
+  });
+
   it('ships 192px and 512px icons plus a maskable icon, all served by the pwa-icon route', () => {
     const icons = m.icons ?? [];
     const sizes = icons.map((i) => i.sizes);

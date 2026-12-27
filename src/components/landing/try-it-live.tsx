@@ -1,35 +1,38 @@
+'use client';
+
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardBody } from '@/components/ui/card';
-import { cn } from '@/lib/cn';
 import { Reveal } from './reveal';
+import { useFeaturedMarket } from './use-featured-market';
 
 /**
- * Embeds a real market via this app's own `/embed/[id]` widget when one is
- * configured — the actual product, not a mockup. Falls back to a clearly
- * non-fake placeholder (with a path to real markets) rather than pointing
- * an iframe at a market that doesn't exist, which would just show a
- * loading/error state to every visitor.
+ * Embeds whichever market is open right now, through the same `/embed/[id]`
+ * widget other sites use. Markets last about a day, so the id has to come
+ * from the API rather than from configuration.
  */
 export function TryItLive() {
-  const marketId = process.env.NEXT_PUBLIC_FEATURED_MARKET_ID;
+  const { data: market, isPending, isError } = useFeaturedMarket();
 
   return (
-    <section id="try-it" className="mx-auto max-w-6xl px-5 py-24 sm:px-8">
+    <section id="try-it" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-24 sm:px-8">
       <Reveal>
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Try it live</h2>
           <p className="mt-4 text-lg text-[var(--ink-soft)]">
-            This is the real product, embedded right here — not a screenshot.
+            {market
+              ? 'This is a real open market, using test XLM.'
+              : 'The market that is open right now shows up here.'}
           </p>
         </div>
       </Reveal>
 
-      <Reveal delayMs={100} className="mt-10 flex justify-center">
-        {marketId ? (
+      <div className="mt-10 flex justify-center">
+        {market ? (
           <iframe
-            src={`/embed/${marketId}`}
-            title="Live Polaris market"
+            key={market.contractId}
+            src={`/embed/${market.contractId}`}
+            title="Open Polaris market"
             width={360}
             height={420}
             loading="lazy"
@@ -37,19 +40,22 @@ export function TryItLive() {
             className="max-w-full rounded-2xl border border-[var(--line)] shadow-lg"
           />
         ) : (
-          <Card className="max-w-md text-center">
+          <Card className="w-full max-w-md text-center">
             <CardBody className="space-y-4 py-10">
-              <p className="text-sm text-[var(--muted)]">
-                No market is featured here yet — but every market in the app is embeddable exactly
-                like this.
+              <p role="status" className="text-sm text-[var(--muted)]">
+                {isPending
+                  ? 'Looking for an open market…'
+                  : isError
+                    ? 'We can’t reach the market service right now. Try again in a minute.'
+                    : 'No market is open right now. You can still look through past ones.'}
               </p>
-              <Link href="/" className={cn(buttonVariants({ variant: 'primary', size: 'md' }))}>
-                Browse live markets
+              <Link href="/markets" className={buttonVariants({ variant: 'primary', size: 'md' })}>
+                See all markets
               </Link>
             </CardBody>
           </Card>
         )}
-      </Reveal>
+      </div>
     </section>
   );
 }
