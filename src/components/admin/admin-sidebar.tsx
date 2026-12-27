@@ -24,6 +24,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Finance',
     items: [
       { href: '/admin/markets', label: 'Markets' },
+      { href: '/admin/create', label: 'Create market' },
       { href: '/admin/perpetuals', label: 'Perpetuals' },
       { href: '/admin/fee-revenue', label: 'Fee Revenue' },
       { href: '/admin/treasury', label: 'Treasury' },
@@ -44,7 +45,7 @@ export function AdminSidebar() {
 
   return (
     <nav className="w-56 shrink-0 space-y-6 border-r border-[var(--line)] px-4 py-6">
-      <Link href="/" className="flex items-center gap-2 px-2 font-bold">
+      <Link href="/trade" className="flex items-center gap-2 px-2 font-bold">
         <span
           className="flex h-7 w-7 items-center justify-center rounded-lg text-white text-sm"
           style={{ background: 'linear-gradient(135deg, #5b4fe0, #8b7bff)' }}

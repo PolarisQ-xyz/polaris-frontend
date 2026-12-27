@@ -3,14 +3,14 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { useAdminKey } from '@/lib/use-admin-key';
+import { useAdminKey } from '@/lib/admin-key-provider';
 import { xlmToStroops } from '@/lib/format';
 import { Card, CardBody } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 export default function CreateMarketPage() {
-  const { adminKey, setAdminKey } = useAdminKey();
+  const { adminKey } = useAdminKey();
   const router = useRouter();
 
   const [strikeUsd, setStrikeUsd] = useState('0.15');
@@ -27,10 +27,11 @@ export default function CreateMarketPage() {
     setBusy(true);
     setError(null);
     try {
-      const strikeCents = Math.round(parseFloat(strikeUsd) * 100).toString();
+      const strikeCents = Math.round(Number(strikeUsd) * 100);
+      if (!(strikeCents > 0)) throw new Error('Strike price must be a number of at least $0.01.');
       const expiryUnix = Math.floor(new Date(expiryLocal).getTime() / 1000);
       const market = await api.createMarket(adminKey, {
-        strikePriceCents: strikeCents,
+        strikePriceCents: strikeCents.toString(),
         expiry: expiryUnix,
         gracePeriodSecs: Number(graceMins) * 60,
         baseFeeBps: Number(baseFeeBps),
@@ -51,16 +52,6 @@ export default function CreateMarketPage() {
       <Card>
         <CardBody>
           <form className="space-y-4" onSubmit={handleSubmit}>
-            <label className="block text-sm">
-              Admin key
-              <Input
-                type="password"
-                value={adminKey}
-                onChange={(e) => setAdminKey(e.target.value)}
-                className="mt-1"
-                required
-              />
-            </label>
             <label className="block text-sm">
               Strike price (USD)
               <Input
