@@ -384,6 +384,7 @@ export const api = {
     }),
   getEmailSession: () => request<{ email: string; address: string }>('/auth/email/me', { firstParty: true }),
   emailLogout: () => request<{ ok: boolean }>('/auth/email/logout', { method: 'POST', body: '{}', firstParty: true, timeoutMs: 8_000 }),
+  /** The id lets the backend recognise a request the browser or a proxy re-sent by itself, so it can't trade twice. */
   emailTrade: (params: {
     contractId: string;
     function: string;
@@ -392,7 +393,7 @@ export const api = {
   }) =>
     request<{ txHash: string }>('/auth/email/trade', {
       method: 'POST',
-      body: JSON.stringify(params),
+      body: JSON.stringify({ ...params, requestId: crypto.randomUUID() }),
       firstParty: true,
       timeoutMs: ONCHAIN_TIMEOUT_MS,
       submitsTransaction: true,

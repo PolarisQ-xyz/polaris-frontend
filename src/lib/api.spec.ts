@@ -177,6 +177,19 @@ describe("the backend's own 503 on a submit", () => {
   });
 });
 
+describe('email trades', () => {
+  it('carry a new id each time, so the backend can spot a re-sent request', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      respond(200, { txHash: 't' });
+      await api.emailTrade({ contractId: 'C', function: 'buy', args: {} });
+      ids.push(JSON.parse(String(fetchMock.mock.calls[i][1]?.body)).requestId);
+    }
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+});
+
 describe('isMissingEndpoint', () => {
   it('tells "no such route" from "no such wallet"', async () => {
     respond(404, { message: 'Cannot GET /wallets/by-credential?credentialId=x', statusCode: 404 });

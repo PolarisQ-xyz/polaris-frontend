@@ -26,8 +26,8 @@ export default function PrivacyPage() {
             fingerprint, your face or the private key.
           </li>
           <li>
-            Your browser stores your wallet address and passkey ID on your device. They stay there
-            after you sign out, so that you can get back into the same wallet. Clearing this
+            Your browser stores your wallet address, your passkey ID and a list of the markets
+            you&rsquo;ve traded on your device. They stay there after you sign out, so that you can get back into the same wallet. Clearing this
             site&rsquo;s data in your browser removes them.
           </li>
         </ul>
