@@ -1,39 +1,45 @@
-import { api } from './api';
-import { hexToBytes, registerPasskey, signWithPasskey } from './webauthn';
+import { api, errorStatus, isMissingEndpoint } from './api';
+import {
+  findKnownWallet,
+  loadKnownWallets,
+  loadPendingPasskey,
+  saveActiveWallet,
+  savePendingPasskey,
+  type PasskeyWallet,
+  type StoredWallet,
+} from './wallet-storage';
+import {
+  hexToBytes,
+  registerPasskey,
+  requestSignInAssertion,
+  signWithPasskey,
+  verifySignInAssertion,
+  type PasskeyIdentity,
+} from './webauthn';
 
-const STORAGE_KEY = 'polaris.passkeyWallet';
+export type { StoredWallet } from './wallet-storage';
 
-/**
- * Two ways a user ends up with a usable Soroban address, sharing the same
- * on-chain wallet contract and the same `callAsWallet` trade path — see
- * `wallet-provider.tsx`'s doc comment for why the email path exists.
- * `'passkey'` persists in localStorage (the credential lives in the
- * browser/OS, this is just a pointer to it); `'email'` persists as an
- * httpOnly session cookie instead, so there's nothing to store client-side
- * beyond the address itself for display.
- */
-export type StoredWallet =
-  | { kind: 'passkey'; credentialId: string; address: string }
-  | { kind: 'email'; address: string };
+export type WalletStep = 'passkey' | 'deploying' | 'finding';
 
-export function loadStoredWallet(): StoredWallet | null {
-  if (typeof window === 'undefined') return null;
-  const raw = window.localStorage.getItem(STORAGE_KEY);
-  if (!raw) return null;
-  const parsed = JSON.parse(raw) as StoredWallet | { credentialId: string; address: string };
-  // Wallets saved before the `kind` field existed are always passkey wallets.
-  return 'kind' in parsed ? parsed : { kind: 'passkey', ...parsed };
+/** Expected ways signing in can fail. The message is written for the user. */
+export class WalletSignInError extends Error {
+  constructor(
+    message: string,
+    /** Creating an account is a sensible next step. */
+    readonly offerCreate: boolean,
+  ) {
+    super(message);
+    this.name = 'WalletSignInError';
+  }
 }
 
-function saveStoredWallet(wallet: StoredWallet): void {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(wallet));
+/** The passkey exists but its wallet doesn't yet. Retrying finishes the same one. */
+export class WalletSetupUnfinishedError extends Error {
+  constructor(readonly cause: unknown) {
+    super('Your passkey is saved, but we could not finish setting up your account.');
+    this.name = 'WalletSetupUnfinishedError';
+  }
 }
-
-export function clearStoredWallet(): void {
-  window.localStorage.removeItem(STORAGE_KEY);
-}
-
-export type WalletCreationStep = 'passkey' | 'deploying' | 'done';
 
 /**
  * First-time onboarding: register a passkey, then have the backend deploy
@@ -42,29 +48,95 @@ export type WalletCreationStep = 'passkey' | 'deploying' | 'done';
  *
  * `onStep` reports which of the two real waits is in flight, so the UI can
  * narrate what's happening instead of showing one opaque spinner across
- * both a biometric prompt and an on-chain deployment (the latter alone
- * takes several seconds on testnet).
+ * both a biometric prompt and an on-chain deployment. `signal` only aborts
+ * the prompt: once the deploy is sent there is nothing to take back.
  */
-export async function createPasskeyWallet(
-  displayName: string,
-  onStep?: (step: WalletCreationStep) => void,
-  signal?: AbortSignal,
-): Promise<StoredWallet> {
-  onStep?.('passkey');
-  const identity = await registerPasskey(displayName, signal);
-  onStep?.('deploying');
-  const { address } = await api.deployWallet(identity.publicKeyHex);
+export async function createPasskeyWallet(onStep: (step: WalletStep) => void, signal?: AbortSignal): Promise<PasskeyWallet> {
+  let identity: PasskeyIdentity | null = loadPendingPasskey();
+  if (!identity) {
+    onStep('passkey');
+    // Shown in the OS passkey picker, where several identical names would be impossible to tell apart.
+    const name = `Polaris (${new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })})`;
+    identity = await registerPasskey(
+      name,
+      signal,
+      loadKnownWallets().map((w) => w.credentialId),
+    );
+    savePendingPasskey(identity);
+  }
+  return deployFor(identity, onStep);
+}
+
+async function deployFor(identity: PasskeyIdentity, onStep: (step: WalletStep) => void): Promise<PasskeyWallet> {
+  onStep('deploying');
+  let address: string;
+  try {
+    ({ address } = await api.deployWallet(identity.publicKeyHex, identity.credentialId));
+  } catch (err) {
+    // 409: this passkey is already tied to a different key. It can never succeed, so stop offering to finish it.
+    if (errorStatus(err) === 409) {
+      savePendingPasskey(null);
+      throw new WalletSignInError("That passkey can't be used for a new account. Try signing in, or create another account.", true);
+    }
+    throw new WalletSetupUnfinishedError(err);
+  }
+  const wallet: PasskeyWallet = { kind: 'passkey', credentialId: identity.credentialId, address };
+  // Saved before funding: from here on the wallet is real and must not be lost.
+  saveActiveWallet(wallet);
+  savePendingPasskey(null);
   // Best-effort: a fresh wallet holds 0 XLM and `buy` pulls its collateral
-  // straight from it, so without this a brand-new passkey wallet deploys
-  // fine and then fails its very first trade. Never block onboarding on
-  // Friendbot being slow/down — an unfunded wallet is still usable once
-  // funded another way.
+  // straight from it. Never block onboarding on Friendbot being slow or
+  // down — the trade form offers this again when the balance is short.
   await api.faucet(address).catch(() => {});
-  const wallet: StoredWallet = { kind: 'passkey', credentialId: identity.credentialId, address };
-  saveStoredWallet(wallet);
-  onStep?.('done');
   return wallet;
 }
+
+/**
+ * Signs in with a passkey made earlier, here or on another device. Never
+ * creates a wallet, except to finish one whose setup was interrupted.
+ */
+export async function signInWithPasskey(onStep: (step: WalletStep) => void, signal?: AbortSignal): Promise<PasskeyWallet> {
+  onStep('passkey');
+  const assertion = await requestSignInAssertion(signal);
+  const { credentialId } = assertion;
+
+  const known = findKnownWallet(credentialId);
+  if (known) {
+    saveActiveWallet(known);
+    return known;
+  }
+
+  const pending = loadPendingPasskey();
+  if (pending?.credentialId === credentialId) return deployFor(pending, onStep);
+
+  onStep('finding');
+  let found: { address: string; publicKeyHex: string };
+  try {
+    found = await api.getWalletByCredential(credentialId);
+  } catch (err) {
+    if (isMissingEndpoint(err)) {
+      throw new WalletSignInError(
+        "We can't look up accounts from other browsers yet. If you've used Polaris in another browser, sign in there.",
+        true,
+      );
+    }
+    if (errorStatus(err) === 404) {
+      throw new WalletSignInError(
+        "We couldn't find an account for that passkey. If you've used Polaris in another browser, sign in there. Otherwise, create an account.",
+        true,
+      );
+    }
+    throw err;
+  }
+  if (!(await verifySignInAssertion(assertion, found.publicKeyHex))) {
+    throw new WalletSignInError("We couldn't confirm that passkey belongs to this account, so we didn't sign you in.", false);
+  }
+  const wallet: PasskeyWallet = { kind: 'passkey', credentialId, address: found.address };
+  saveActiveWallet(wallet);
+  return wallet;
+}
+
+export type TradePhase = 'preparing' | 'signing' | 'submitting';
 
 /**
  * Runs a market contract call authorized by the stored wallet.
@@ -83,13 +155,16 @@ export async function callAsWallet(
   contractId: string,
   functionName: 'buy' | 'sell' | 'split' | 'merge' | 'transfer' | 'redeem',
   args: Record<string, string | number>,
-  /** `polaris-perpetual` shares every one of these functions' name and shape with `polaris-market` (see `polaris-contracts/README.md`'s "The perpetual contract") — this just picks which compiled spec the backend encodes `args` against. Omit for a classic market. */
-  contractKind?: 'market' | 'perpetual',
+  /** `polaris-perpetual` shares every one of these functions' name and shape with `polaris-market` (see `polaris-contracts/README.md`'s "The perpetual contract") — this just picks which compiled spec the backend encodes `args` against. */
+  contractKind: 'market' | 'perpetual',
+  onPhase?: (phase: TradePhase) => void,
 ): Promise<{ txHash: string }> {
   if (wallet.kind === 'email') {
+    onPhase?.('submitting');
     return api.emailTrade({ contractId, function: functionName, args, contractKind });
   }
 
+  onPhase?.('preparing');
   const prepared = await api.prepareAuth({
     walletAddress: wallet.address,
     contractId,
@@ -98,8 +173,10 @@ export async function callAsWallet(
     contractKind,
   });
 
+  onPhase?.('signing');
   const assertion = await signWithPasskey(hexToBytes(prepared.signaturePayloadHex), wallet.credentialId);
 
+  onPhase?.('submitting');
   return api.submitAuth({
     entryXdr: prepared.entryXdr,
     validUntilLedgerSeq: prepared.validUntilLedgerSeq,

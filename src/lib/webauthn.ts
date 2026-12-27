@@ -33,14 +33,24 @@ export interface WebAuthnAssertion {
   signatureHex: string;
 }
 
+export type PasskeyAction = 'create' | 'sign-in' | 'trade';
+
+/** `NotAllowedError` covers "the user dismissed the prompt", "no passkey here" and "it timed out" alike, so what to suggest depends on what they were doing. */
+const NOT_ALLOWED_MESSAGES: Record<PasskeyAction, string> = {
+  create:
+    "The passkey prompt didn't finish. Make sure Face ID, Touch ID or Windows Hello is set up on this device, then try again.",
+  'sign-in': "No passkey was used. Try again, or create an account if you don't have one yet.",
+  trade: 'Not confirmed, so nothing was traded. Try again when you are ready.',
+};
+
 const WEBAUTHN_ERROR_MESSAGES: Record<string, string> = {
-  NotAllowedError:
-    "This browser couldn't complete the passkey prompt. Make sure Touch ID/Windows Hello is set up, or that you're signed into a Chrome/Safari profile with a passkey manager enabled, then try again.",
-  SecurityError: "This page isn't allowed to use passkeys right now — that's a configuration issue on our end, not yours.",
-  NotSupportedError: "Your browser doesn't support the passkey method this app needs — try updating it or switching browsers.",
-  InvalidStateError: 'A passkey for this site already exists on this device. Try signing in instead of creating a new one.',
+  AbortError: 'Cancelled.',
+  TimeoutError:
+    "Your browser's passkey prompt didn't respond. If you're in an embedded preview or an in-app browser, open this page in Safari or Chrome instead.",
+  SecurityError: "This page isn't allowed to use passkeys right now. That's a configuration issue on our end, not yours.",
+  NotSupportedError: "Your browser doesn't support the passkey method this app needs. Try updating it or switching browsers.",
+  InvalidStateError: 'This device already has a Polaris passkey. Use "Sign in" instead of creating a new account.',
   ConstraintError: "This device's passkey method doesn't meet this app's security requirements.",
-  UnknownError: 'Something went wrong talking to your passkey manager. Please try again.',
 };
 
 /**
@@ -51,9 +61,39 @@ const WEBAUTHN_ERROR_MESSAGES: Record<string, string> = {
  * something a user can act on; anything unrecognized falls back to a
  * generic retry message rather than leaking the raw exception.
  */
-export function humanizeWebAuthnError(err: unknown): string {
-  const name = err instanceof Error ? err.name : '';
-  return WEBAUTHN_ERROR_MESSAGES[name] ?? 'Could not set up your passkey. Please try again.';
+export function humanizeWebAuthnError(err: unknown, action: PasskeyAction = 'create'): string {
+  const name = err instanceof Error || err instanceof DOMException ? err.name : '';
+  if (name === 'NotAllowedError') return NOT_ALLOWED_MESSAGES[action];
+  return WEBAUTHN_ERROR_MESSAGES[name] ?? 'Something went wrong with your passkey. Please try again.';
+}
+
+/** Long enough to scan a QR code and approve on a phone; short enough that a webview whose prompt never appears doesn't hang forever. */
+const PROMPT_TIMEOUT_MS = 60_000;
+
+/**
+ * Bounds the browser prompt only, never the network calls around it. The
+ * caller's `signal` aborts with `AbortError`; our own deadline surfaces as
+ * `TimeoutError` so the two read differently to the user.
+ */
+async function withPromptDeadline<T>(signal: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const forward = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener('abort', forward);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, PROMPT_TIMEOUT_MS);
+  try {
+    return await run(controller.signal);
+  } catch (err) {
+    if (timedOut) throw new DOMException('passkey prompt timed out', 'TimeoutError');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', forward);
+  }
 }
 
 /**
@@ -65,12 +105,17 @@ export function humanizeWebAuthnError(err: unknown): string {
  * environments ignore it, so the caller-side abort is what actually
  * guarantees this resolves.
  */
-export async function registerPasskey(displayName: string, signal?: AbortSignal): Promise<PasskeyIdentity> {
+export async function registerPasskey(
+  displayName: string,
+  signal?: AbortSignal,
+  /** Passkeys this device already has wallets for: the authenticator refuses to make another beside them (`InvalidStateError`), but still allows it if the old one is gone. */
+  existingCredentialIds: string[] = [],
+): Promise<PasskeyIdentity> {
   const challenge = crypto.getRandomValues(new Uint8Array(32));
   const userId = crypto.getRandomValues(new Uint8Array(16));
 
-  const credential = (await navigator.credentials.create({
-    signal,
+  const credential = (await withPromptDeadline(signal, (promptSignal) => navigator.credentials.create({
+    signal: promptSignal,
     publicKey: {
       rp: { id: config.webauthnRpId, name: config.webauthnRpName },
       user: { id: userId, name: displayName, displayName },
@@ -78,10 +123,14 @@ export async function registerPasskey(displayName: string, signal?: AbortSignal)
       // ES256 only — the contract only implements secp256r1 verification.
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+      excludeCredentials: existingCredentialIds.map((id) => ({
+        id: base64UrlToBytes(id) as BufferSource,
+        type: 'public-key' as const,
+      })),
       attestation: 'none',
-      timeout: 60_000,
+      timeout: PROMPT_TIMEOUT_MS,
     },
-  })) as PublicKeyCredential | null;
+  }))) as PublicKeyCredential | null;
 
   if (!credential) {
     throw new Error('passkey registration was cancelled');
@@ -99,43 +148,125 @@ export async function registerPasskey(displayName: string, signal?: AbortSignal)
   };
 }
 
+/** Prompts for a passkey over `challenge`. Omit `credentialId` to let the platform's picker offer every passkey saved for this site. */
+async function promptAssertion(challenge: Uint8Array, credentialId?: string, signal?: AbortSignal) {
+  const credential = (await withPromptDeadline(signal, (promptSignal) =>
+    navigator.credentials.get({
+      signal: promptSignal,
+      publicKey: {
+        challenge: challenge as BufferSource,
+        rpId: config.webauthnRpId,
+        allowCredentials: credentialId
+          ? [{ id: base64UrlToBytes(credentialId) as BufferSource, type: 'public-key' }]
+          : undefined,
+        userVerification: 'preferred',
+        timeout: PROMPT_TIMEOUT_MS,
+      },
+    }),
+  )) as PublicKeyCredential | null;
+
+  if (!credential) {
+    throw new DOMException('no passkey was returned', 'NotAllowedError');
+  }
+  const response = credential.response as AuthenticatorAssertionResponse;
+  return {
+    credentialId: bytesToBase64Url(new Uint8Array(credential.rawId)),
+    authenticatorData: new Uint8Array(response.authenticatorData),
+    clientDataJson: new Uint8Array(response.clientDataJSON),
+    signature: derToRawLowS(new Uint8Array(response.signature)),
+  };
+}
+
 /**
- * Prompts the passkey to sign `challenge` (32 bytes — for a transaction
- * authorization, this is the `signaturePayloadHex` bytes returned by
- * `POST /wallets/tx/prepare`). Pass `credentialId` to target a specific
- * previously-registered passkey; omit it to let the platform's picker
- * choose among any resident credential for this origin.
+ * Prompts the wallet's own passkey to sign `challenge` (32 bytes — the
+ * `signaturePayloadHex` returned by `POST /wallets/tx/prepare`).
  */
 export async function signWithPasskey(
   challenge: Uint8Array,
-  credentialId?: string,
+  credentialId: string,
+  signal?: AbortSignal,
 ): Promise<WebAuthnAssertion> {
-  const credential = (await navigator.credentials.get({
-    publicKey: {
-      challenge: challenge as BufferSource,
-      rpId: config.webauthnRpId,
-      allowCredentials: credentialId
-        ? [{ id: base64UrlToBytes(credentialId) as BufferSource, type: 'public-key' }]
-        : undefined,
-      userVerification: 'preferred',
-      timeout: 60_000,
-    },
-  })) as PublicKeyCredential | null;
-
-  if (!credential) {
-    throw new Error('passkey signing was cancelled');
-  }
-
-  const response = credential.response as AuthenticatorAssertionResponse;
-  const authenticatorData = new Uint8Array(response.authenticatorData);
-  const clientDataJson = new Uint8Array(response.clientDataJSON);
-  const rawSignature = derToRawLowS(new Uint8Array(response.signature));
-
+  const assertion = await promptAssertion(challenge, credentialId, signal);
   return {
-    authenticatorDataHex: bytesToHex(authenticatorData),
-    clientDataJsonBase64: bytesToBase64(clientDataJson),
-    signatureHex: bytesToHex(rawSignature),
+    authenticatorDataHex: bytesToHex(assertion.authenticatorData),
+    clientDataJsonBase64: bytesToBase64(assertion.clientDataJson),
+    signatureHex: bytesToHex(assertion.signature),
   };
+}
+
+export interface SignInAssertion {
+  credentialId: string;
+  /** Raw 64-byte r ‖ s. */
+  signature: Uint8Array;
+  authenticatorData: Uint8Array;
+  clientDataJson: Uint8Array;
+  /** What we asked the passkey to sign, kept so the answer can be checked against it. */
+  challenge: Uint8Array;
+}
+
+/** Asks for any passkey saved for this site. Proves nothing by itself: see `verifySignInAssertion`. */
+export async function requestSignInAssertion(signal?: AbortSignal): Promise<SignInAssertion> {
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  return { ...(await promptAssertion(challenge, undefined, signal)), challenge };
+}
+
+/**
+ * Whether `assertion` was made just now, for this site, by the passkey that
+ * owns `publicKeyHex`.
+ *
+ * This is what makes a wallet address looked up on the server safe to use:
+ * a wrong or tampered `{ address, publicKeyHex }` record would otherwise
+ * sign someone into a wallet their passkey can't control, and any XLM they
+ * sent there would be gone.
+ */
+export async function verifySignInAssertion(
+  assertion: SignInAssertion,
+  publicKeyHex: string,
+  origin: string = window.location.origin,
+): Promise<boolean> {
+  let clientData: { type?: unknown; challenge?: unknown; origin?: unknown };
+  try {
+    clientData = JSON.parse(new TextDecoder().decode(assertion.clientDataJson)) as typeof clientData;
+  } catch {
+    return false;
+  }
+  if (clientData.type !== 'webauthn.get') return false;
+  if (clientData.challenge !== bytesToBase64Url(assertion.challenge)) return false;
+  if (clientData.origin !== origin) return false;
+
+  // authenticatorData: 32-byte SHA-256 of the rpId, then a flags byte whose
+  // lowest bit means "a person was present".
+  const rpIdHash = await sha256(new TextEncoder().encode(config.webauthnRpId));
+  if (assertion.authenticatorData.length < 37) return false;
+  if (bytesToHex(assertion.authenticatorData.slice(0, 32)) !== bytesToHex(rpIdHash)) return false;
+  if ((assertion.authenticatorData[32] & 0x01) === 0) return false;
+
+  if (!/^04[0-9a-f]{128}$/i.test(publicKeyHex)) return false;
+  const clientDataHash = await sha256(assertion.clientDataJson);
+  const signed = new Uint8Array(assertion.authenticatorData.length + clientDataHash.length);
+  signed.set(assertion.authenticatorData);
+  signed.set(clientDataHash, assertion.authenticatorData.length);
+  try {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      hexToBytes(publicKeyHex) as BufferSource,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify'],
+    );
+    return await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      assertion.signature as BufferSource,
+      signed as BufferSource,
+    );
+  } catch {
+    return false; // not a point on the curve
+  }
+}
+
+async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
 }
 
 /**
@@ -216,7 +347,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function bytesToBase64Url(bytes: Uint8Array): string {
+export function bytesToBase64Url(bytes: Uint8Array): string {
   return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 

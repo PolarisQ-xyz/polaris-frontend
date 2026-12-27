@@ -2,127 +2,165 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  clearStoredWallet,
   createPasskeyWallet,
-  loadStoredWallet,
-  type StoredWallet,
-  type WalletCreationStep,
+  signInWithPasskey,
+  WalletSetupUnfinishedError,
+  WalletSignInError,
+  type WalletStep,
 } from './passkey-wallet';
+import {
+  clearActiveWallet,
+  isEmailSignOutPending,
+  loadActiveWallet,
+  loadPendingPasskey,
+  setEmailSignOutPending,
+  type StoredWallet,
+} from './wallet-storage';
 import { humanizeWebAuthnError } from './webauthn';
-import { api, messageFromApiError } from './api';
-
-/** How long we wait for the passkey ceremony before giving up and surfacing a recoverable error — see the abort logic in `createWallet`. */
-const CREATION_TIMEOUT_MS = 20_000;
+import { api, ApiError } from './api';
+import { messageFromApiError } from './user-messages';
 
 interface WalletContextValue {
   wallet: StoredWallet | null;
-  connecting: boolean;
-  /** Which step of onboarding is in flight — lets the UI narrate the wait instead of showing one opaque spinner. */
-  creationStep: WalletCreationStep | null;
+  /** Still working out whether someone is signed in. Show a placeholder, not "Sign in". */
+  restoring: boolean;
+  /** Which passkey flow is running, if any. */
+  connecting: 'create' | 'sign-in' | null;
+  /** Which step of it is in flight — lets the UI narrate the wait instead of showing one opaque spinner. */
+  step: WalletStep | null;
   error: string | null;
-  /** False in a browser/webview with no WebAuthn API at all — lets the UI show a fallback instead of a button that would just hang. */
+  /** The last attempt suggests this person should create an account (no match for their passkey) or finish creating one. */
+  suggestCreate: boolean;
+  /** A passkey was registered but its wallet isn't deployed yet; `createWallet` finishes it without a new passkey. */
+  setupUnfinished: boolean;
+  /** False in a browser/webview with no WebAuthn API at all. */
   webauthnSupported: boolean;
-  /** Returns the new wallet on success, or `null` if the ceremony failed/was cancelled (an `error` is already set in that case) — lets a caller chain straight into using it without waiting on a re-render. */
-  createWallet: (displayName: string) => Promise<StoredWallet | null>;
-  /** Aborts an in-flight passkey ceremony — the escape hatch for a ceremony that never resolves (see `CREATION_TIMEOUT_MS`). */
-  cancelCreation: () => void;
+
+  /** Sign in with an existing passkey. Never registers one. Resolves to `null` on failure, with `error` set. */
+  signIn: () => Promise<StoredWallet | null>;
+  /** Make a new account, or finish an interrupted one. */
+  createWallet: () => Promise<StoredWallet | null>;
+  /** Aborts an in-flight passkey prompt. No effect once the on-chain part has started. */
+  cancelPrompt: () => void;
 
   // Email fallback — see `EmailAuthService`'s doc comment in polaris-oracle
   // for why this exists (browsers/webviews with no usable WebAuthn).
-  emailStep: 'idle' | 'code-sent';
+  /** The address a code was sent to, or `null` before one has been. */
+  codeSentTo: string | null;
   emailBusy: boolean;
   requestEmailCode: (email: string) => Promise<boolean>;
-  verifyEmailCode: (email: string, code: string) => Promise<StoredWallet | null>;
+  verifyEmailCode: (code: string) => Promise<StoredWallet | null>;
   resetEmailFlow: () => void;
 
-  logout: () => void;
+  signingOut: boolean;
+  logout: () => Promise<void>;
+  /** The backend says the email session is over. */
+  expireSession: () => void;
 }
 
 const WalletContext = createContext<WalletContextValue | null>(null);
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [wallet, setWallet] = useState<StoredWallet | null>(null);
-  const [connecting, setConnecting] = useState(false);
-  const [creationStep, setCreationStep] = useState<WalletCreationStep | null>(null);
+  const [restoring, setRestoring] = useState(true);
+  const [connecting, setConnecting] = useState<'create' | 'sign-in' | null>(null);
+  const [step, setStep] = useState<WalletStep | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [suggestCreate, setSuggestCreate] = useState(false);
+  const [setupUnfinished, setSetupUnfinished] = useState(false);
   const [webauthnSupported, setWebauthnSupported] = useState(true);
-  const [emailStep, setEmailStep] = useState<'idle' | 'code-sent'>('idle');
+  const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
   const [emailBusy, setEmailBusy] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const abortReasonRef = useRef<'timeout' | 'cancelled' | null>(null);
 
   useEffect(() => {
-    // Deliberately NOT a lazy useState initializer, despite what the
+    // Deliberately NOT lazy useState initializers, despite what the
     // set-state-in-effect lint rule suggests: this provider wraps
-    // server-rendered pages, and `PublicKeyCredential` only exists
-    // client-side. Reading it in the initializer would make the client's
-    // first hydration pass render different WebAuthn-gated UI than the
-    // server did — a real hydration mismatch, not just an extra render.
+    // server-rendered pages, and `PublicKeyCredential`/localStorage only
+    // exist client-side. Reading them in an initializer would make the
+    // client's first hydration pass render different UI than the server
+    // did — a real hydration mismatch, not just an extra render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setWebauthnSupported(typeof window !== 'undefined' && 'PublicKeyCredential' in window);
+    setWebauthnSupported('PublicKeyCredential' in window);
+    setSetupUnfinished(loadPendingPasskey() !== null);
 
-    const stored = loadStoredWallet();
+    const stored = loadActiveWallet();
     if (stored) {
       setWallet(stored);
+      setRestoring(false);
       return;
     }
-    // No passkey wallet in localStorage — check for an existing email
-    // session (an httpOnly cookie, so this is the only way to discover it).
-    api
-      .getEmailSession()
-      .then(({ address }) => setWallet({ kind: 'email', address }))
+    let cancelled = false;
+    const restore = async () => {
+      if (isEmailSignOutPending()) {
+        // The last sign-out never reached the backend. Finish it rather than honouring the leftover cookie.
+        await api.emailLogout();
+        setEmailSignOutPending(false);
+        return;
+      }
+      // An httpOnly cookie, so asking the backend is the only way to discover an email session.
+      const { address } = await api.getEmailSession();
+      // `current ??` keeps a passkey sign-in that finished while this was in flight.
+      if (!cancelled) setWallet((current) => current ?? { kind: 'email', address });
+    };
+    restore()
       .catch(() => {
-        // No session — signed out, which is the default state anyway.
+        // No session, or no backend: signed out, which is the default state anyway.
+      })
+      .finally(() => {
+        if (!cancelled) setRestoring(false);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const cancelCreation = useCallback(() => {
-    abortReasonRef.current = 'cancelled';
-    abortControllerRef.current?.abort();
-  }, []);
+  const cancelPrompt = useCallback(() => abortControllerRef.current?.abort(), []);
 
-  const createWallet = useCallback(async (displayName: string) => {
-    setConnecting(true);
-    setError(null);
-    abortReasonRef.current = null;
-
+  const runPasskeyFlow = useCallback(async (action: 'create' | 'sign-in') => {
+    // A ref, not `connecting`: two taps in one frame both see the old state.
+    if (abortControllerRef.current) return null;
     const controller = new AbortController();
     abortControllerRef.current = controller;
-    const timeoutId = setTimeout(() => {
-      abortReasonRef.current = 'timeout';
-      controller.abort();
-    }, CREATION_TIMEOUT_MS);
-
+    setConnecting(action);
+    setError(null);
+    setSuggestCreate(false);
     try {
-      const w = await createPasskeyWallet(displayName, setCreationStep, controller.signal);
+      const flow = action === 'create' ? createPasskeyWallet : signInWithPasskey;
+      const w = await flow(setStep, controller.signal);
       setWallet(w);
       return w;
     } catch (err) {
-      const e = err as Error;
-      if (e.name === 'AbortError' && abortReasonRef.current === 'timeout') {
-        setError(
-          "Didn't hear back from your browser's passkey prompt. If you're in an embedded preview (e.g. VS Code's Simple Browser), open this page in a real browser tab instead.",
-        );
-      } else if (e.name === 'AbortError') {
-        setError('Passkey setup was cancelled.');
+      if (err instanceof WalletSignInError) {
+        setError(err.message);
+        setSuggestCreate(err.offerCreate);
+      } else if (err instanceof WalletSetupUnfinishedError) {
+        setError(`${err.message} Try again to finish. You won't need another passkey.`);
+        setSuggestCreate(true);
+      } else if (err instanceof ApiError) {
+        setError(messageFromApiError(err));
       } else {
-        setError(humanizeWebAuthnError(e));
+        setError(humanizeWebAuthnError(err, action));
       }
       return null;
     } finally {
-      clearTimeout(timeoutId);
       abortControllerRef.current = null;
-      setConnecting(false);
-      setCreationStep(null);
+      setSetupUnfinished(loadPendingPasskey() !== null);
+      setConnecting(null);
+      setStep(null);
     }
   }, []);
+
+  const signIn = useCallback(() => runPasskeyFlow('sign-in'), [runPasskeyFlow]);
+  const createWallet = useCallback(() => runPasskeyFlow('create'), [runPasskeyFlow]);
 
   const requestEmailCode = useCallback(async (email: string) => {
     setEmailBusy(true);
     setError(null);
     try {
       await api.requestEmailCode(email);
-      setEmailStep('code-sent');
+      setCodeSentTo(email);
       return true;
     } catch (err) {
       setError(messageFromApiError(err));
@@ -132,52 +170,77 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const verifyEmailCode = useCallback(async (email: string, code: string) => {
-    setEmailBusy(true);
-    setError(null);
-    try {
-      const { address } = await api.verifyEmailCode(email, code);
-      const w: StoredWallet = { kind: 'email', address };
-      setWallet(w);
-      setEmailStep('idle');
-      return w;
-    } catch (err) {
-      setError(messageFromApiError(err));
-      return null;
-    } finally {
-      setEmailBusy(false);
-    }
-  }, []);
+  const verifyEmailCode = useCallback(
+    async (code: string) => {
+      if (!codeSentTo) return null;
+      setEmailBusy(true);
+      setError(null);
+      try {
+        const { address } = await api.verifyEmailCode(codeSentTo, code);
+        const w: StoredWallet = { kind: 'email', address };
+        setEmailSignOutPending(false);
+        setWallet(w);
+        setCodeSentTo(null);
+        return w;
+      } catch (err) {
+        setError(messageFromApiError(err));
+        return null;
+      } finally {
+        setEmailBusy(false);
+      }
+    },
+    [codeSentTo],
+  );
 
   const resetEmailFlow = useCallback(() => {
-    setEmailStep('idle');
+    setCodeSentTo(null);
     setError(null);
   }, []);
 
-  const logout = useCallback(() => {
-    clearStoredWallet();
-    void api.emailLogout().catch(() => {});
-    setWallet(null);
-    setEmailStep('idle');
+  const logout = useCallback(async () => {
+    setSigningOut(true);
     setError(null);
+    clearActiveWallet();
+    setEmailSignOutPending(true);
+    try {
+      // Awaited so "signed out" is only shown once a reload can't undo it.
+      await api.emailLogout();
+      setEmailSignOutPending(false);
+    } catch {
+      // The pending flag stays: the next load ignores the cookie and retries.
+    }
+    setWallet(null);
+    setCodeSentTo(null);
+    setSuggestCreate(false);
+    setSigningOut(false);
+  }, []);
+
+  const expireSession = useCallback(() => {
+    setWallet((current) => (current?.kind === 'email' ? null : current));
   }, []);
 
   return (
     <WalletContext.Provider
       value={{
         wallet,
+        restoring,
         connecting,
-        creationStep,
+        step,
         error,
+        suggestCreate,
+        setupUnfinished,
         webauthnSupported,
+        signIn,
         createWallet,
-        cancelCreation,
-        emailStep,
+        cancelPrompt,
+        codeSentTo,
         emailBusy,
         requestEmailCode,
         verifyEmailCode,
         resetEmailFlow,
+        signingOut,
         logout,
+        expireSession,
       }}
     >
       {children}
@@ -190,4 +253,3 @@ export function useWallet(): WalletContextValue {
   if (!ctx) throw new Error('useWallet must be used within WalletProvider');
   return ctx;
 }
-
