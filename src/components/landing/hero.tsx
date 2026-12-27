@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { Card, CardBody } from '@/components/ui/card';
-import { OddsBar } from '@/components/odds-bar';
 import { cn } from '@/lib/cn';
+import { HeroMarketCard } from './hero-market-card';
 
 export function Hero() {
   return (
@@ -13,22 +12,21 @@ export function Hero() {
         style={{ background: 'radial-gradient(closest-side, #5b4fe055, transparent)' }}
       />
 
-      <div className="relative mx-auto grid max-w-6xl gap-12 px-5 pb-20 pt-16 sm:px-8 sm:pt-24 lg:grid-cols-2 lg:items-center lg:pb-28 lg:pt-32">
+      <div className="relative mx-auto grid max-w-6xl gap-12 px-5 pb-20 pt-12 sm:px-8 sm:pt-24 lg:grid-cols-2 lg:items-center lg:pb-28 lg:pt-32">
         <div>
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--accent-ink)]">
-            Fully collateralized · No house edge
+            Public beta · Stellar testnet
           </p>
 
           <h1 className="text-balance text-[clamp(2.25rem,5.5vw,3.75rem)] font-extrabold leading-[1.05] tracking-tight text-[var(--ink)]">
             Predict XLM&rsquo;s price.
             <br />
-            No wallet required.
+            With free test money.
           </h1>
 
           <p className="mt-6 max-w-xl text-pretty text-lg leading-relaxed text-[var(--ink-soft)]">
-            Polaris is a fully-collateralized prediction market, settled automatically by a
-            live price feed. Sign in with Face ID or Touch ID — no browser extension, no seed
-            phrase — and trade live, AMM-priced odds instead of locking in a static bet.
+            Will XLM be at or above a set price when the market closes? Buy YES or NO, watch the odds
+            move, and sell early if you change your mind.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-4">
@@ -36,7 +34,7 @@ export function Hero() {
               href="/trade?new=1"
               className={cn(buttonVariants({ variant: 'primary', size: 'lg' }), 'shadow-lg shadow-[#5b4fe033]')}
             >
-              Create your account
+              Start with test XLM
             </Link>
             <a href="#how-it-works" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }))}>
               See how it works
@@ -44,47 +42,11 @@ export function Hero() {
           </div>
 
           <p className="mt-5 text-sm text-[var(--faint)]">
-            No app to install. No XLM required to get started.
+            Nothing to install. New wallets get test XLM automatically.
           </p>
         </div>
 
-        <div className="relative">
-          <Card className="mx-auto max-w-sm shadow-xl">
-            <CardBody className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wide text-[var(--faint)]">
-                  XLM/USD · example
-                </span>
-                <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--yes)]">
-                  <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--yes)] opacity-60" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--yes)]" />
-                  </span>
-                  Live odds
-                </span>
-              </div>
-
-              <h2 className="text-lg font-semibold leading-snug">
-                Will XLM be ≥ $0.65 by Friday?
-              </h2>
-
-              <OddsBar yesBps={6400} noBps={3600} />
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <div className={cn(buttonVariants({ variant: 'yes', size: 'md' }), 'pointer-events-none')}>
-                  Buy YES
-                </div>
-                <div className={cn(buttonVariants({ variant: 'no', size: 'md' }), 'pointer-events-none')}>
-                  Buy NO
-                </div>
-              </div>
-
-              <p className="text-center text-xs text-[var(--faint)]">
-                Illustrative preview — try a real market below.
-              </p>
-            </CardBody>
-          </Card>
-        </div>
+        <HeroMarketCard />
       </div>
     </section>
   );
