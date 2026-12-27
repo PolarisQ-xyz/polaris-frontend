@@ -163,6 +163,20 @@ describe('a submit with no clear answer', () => {
   });
 });
 
+describe("the backend's own 503 on a submit", () => {
+  it('means it was never sent, and says so', async () => {
+    respond(503, { statusCode: 503, message: 'The network is busy and your transaction was not sent. Please try again.' });
+    const err = await failure(submit());
+    expect(mayHaveLanded(err)).toBe(false);
+    expect(messageFromApiError(err)).toBe('The network is busy and your transaction was not sent. Please try again.');
+  });
+
+  it('but a bare 503 from something in between does not', async () => {
+    respond(503, 'Service Unavailable');
+    expect(mayHaveLanded(await failure(submit()))).toBe(true);
+  });
+});
+
 describe('isMissingEndpoint', () => {
   it('tells "no such route" from "no such wallet"', async () => {
     respond(404, { message: 'Cannot GET /wallets/by-credential?credentialId=x', statusCode: 404 });

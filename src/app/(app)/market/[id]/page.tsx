@@ -116,13 +116,15 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
                     {stroopsToXlm(state.poolYes)} / {stroopsToXlm(state.poolNo)}
                   </div>
                 </div>
-                <div>
-                  <div className="text-[var(--muted)]">Fee now</div>
-                  <div className="font-semibold">{fee ? `${(fee.feeBps / 100).toFixed(2)}%` : '…'}</div>
-                  <div className="text-xs text-[var(--muted)]">
-                    {(state.baseFeeBps / 100).toFixed(2)}% → {(state.minFeeBps / 100).toFixed(2)}% as volume grows
+                {isOpen && (
+                  <div>
+                    <div className="text-[var(--muted)]">Fee now</div>
+                    <div className="font-semibold">{fee ? `${(fee.feeBps / 100).toFixed(2)}%` : '…'}</div>
+                    <div className="text-xs text-[var(--muted)]">
+                      {(state.baseFeeBps / 100).toFixed(2)}% → {(state.minFeeBps / 100).toFixed(2)}% as volume grows
+                    </div>
                   </div>
-                </div>
+                )}
               </>
             )}
           </CardBody>

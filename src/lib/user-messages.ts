@@ -62,7 +62,7 @@ export function messageFromApiError(err: unknown, contractKind: Kind = 'market')
   if (err.status === 401) return 'Your session has ended. Sign in again to continue.';
   if (err.status === 429) return 'Too many tries in a short time. Wait a while, then try again.';
   if (err.status === 403) return GENERIC;
-  if ((err.status ?? 0) >= 500) return 'Polaris is having trouble right now. Please try again in a minute.';
+  if ((err.status ?? 0) >= 500 && !(err.status === 503 && server && !looksTechnical(server))) return 'Polaris is having trouble right now. Please try again in a minute.';
   return server && !looksTechnical(server) ? sentence(server) : GENERIC;
 }
 
