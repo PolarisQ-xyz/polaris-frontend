@@ -115,16 +115,17 @@ Freighter to play.
 
 | Route | Purpose |
 |---|---|
-| `/` | Landing / dashboard |
+| `/` | Landing page |
+| `/trade` | App home: the featured open market |
 | `/markets` | Classic market list |
 | `/market/[id]` | Classic market detail + trade |
 | `/perpetuals` | Perpetual market list |
 | `/perpetual/[id]` | Perpetual detail + trade |
 | `/bets` | Portfolio |
-| `/create` | Admin-gated market creation |
+| `/admin/create` | Admin-gated market creation |
 | `/docs` | Public trust-model documentation |
 | `/embed/[id]` | Embeddable market widget (iframe target) |
-| `/welcome` | Onboarding |
+| `/welcome` | Redirects to `/` |
 | `/admin` | Admin dashboard home |
 | `/admin/markets`, `/admin/perpetuals` | Lifecycle actions (settle, cancel, terminate, checkpoint) |
 | `/admin/fee-revenue`, `/admin/treasury`, `/admin/wallets`, `/admin/network`, `/admin/settlement-checks` | Read-only dashboard sections |
@@ -140,7 +141,7 @@ npm run dev      # http://localhost:3000
 ## Testing
 
 ```sh
-npm test          # vitest run — amm.spec.ts, portfolio.spec.ts, webauthn.spec.ts
+npm test          # vitest run: every src/**/*.spec.{ts,tsx}
 ```
 
 This ran with no test framework at all until an audit pass added one — the
@@ -160,12 +161,17 @@ Deployed on [Vercel](https://vercel.com). Production build:
 vercel --prod
 ```
 
-Two environment variables matter in production:
+These environment variables matter in production:
 
 | Variable | Purpose |
 |---|---|
 | `NEXT_PUBLIC_ORACLE_URL` | The `polaris-oracle` API this app talks to |
 | `NEXT_PUBLIC_WEBAUTHN_RP_ID` | Must exactly match the deployed domain — WebAuthn's relying-party id is tied to it, and a mismatch silently breaks every passkey prompt |
+| `NEXT_PUBLIC_SITE_URL` | Optional. This site's public address, for link previews, the sitemap and robots.txt |
+
+The site's origin must also be in the oracle's `CORS_ORIGINS`: the browser
+calls the oracle directly, and email login goes through this app's
+`/api/oracle/auth/email/*` rewrite, which passes the `Origin` header along.
 
 ## Design notes
 
