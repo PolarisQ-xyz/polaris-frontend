@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { cn } from '@/lib/cn';
 
 /**
- * Fades + lifts a section in as it enters the viewport. Respects
- * prefers-reduced-motion (renders visible immediately, no animation) and
- * unobserves after the first reveal — this is a one-time entrance, not a
- * repeating scroll gimmick.
+ * Fades + lifts a section in the first time it enters the viewport. The
+ * `.reveal` rule in globals.css shows the content at once, without motion,
+ * for reduced-motion users and when JavaScript is off.
  */
 export function Reveal({
   children,
@@ -21,18 +21,6 @@ export function Reveal({
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    // Deliberately NOT a lazy useState initializer, despite what the
-    // set-state-in-effect lint rule suggests: this section is
-    // server-rendered first (visible=false, matching what the server can
-    // know), and matchMedia is only readable client-side. Reading it in the
-    // initializer would make the client's first hydration pass render a
-    // different opacity/transform than the server did — a real hydration
-    // mismatch, not just an extra render.
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setVisible(true);
-      return;
-    }
     const el = ref.current;
     if (!el) return;
 
@@ -52,7 +40,7 @@ export function Reveal({
   return (
     <div
       ref={ref}
-      className={className}
+      className={cn('reveal', className)}
       style={{
         opacity: visible ? 1 : 0,
         transform: visible ? 'translateY(0)' : 'translateY(16px)',
