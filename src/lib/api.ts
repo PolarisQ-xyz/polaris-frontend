@@ -1,47 +1,152 @@
 import { config } from './config';
 import type { WebAuthnAssertion } from './webauthn';
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${config.oracleUrl}${path}`, {
-    ...init,
-    // Needed for the email-login session cookie (httpOnly, set by the
-    // backend) to be sent on same-site-but-cross-origin requests like
-    // localhost:3000 -> localhost:3001. Harmless for every other endpoint,
-    // which simply has no cookie to send.
-    credentials: 'include',
-    headers: { 'content-type': 'application/json', ...init?.headers },
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    const err = new Error(`${init?.method ?? 'GET'} ${path} failed: ${res.status} ${body}`) as ApiError;
-    err.status = res.status;
-    throw err;
-  }
-  return res.json() as Promise<T>;
+/** Reads. The live oracle has answered `/markets` in ~8s cold, so this can't be much tighter. */
+const READ_TIMEOUT_MS = 25_000;
+/** Simulates against Soroban RPC, but writes nothing. */
+const PREPARE_TIMEOUT_MS = 40_000;
+/**
+ * Anything that waits for a ledger. The backend polls for up to ~60s after
+ * sending, so giving up sooner would report failures on trades that land.
+ */
+const ONCHAIN_TIMEOUT_MS = 100_000;
+
+interface RequestOptions extends RequestInit {
+  timeoutMs?: number;
+  /**
+   * This call submits a transaction, so once it has been sent a missing
+   * answer does not mean "nothing happened". See `ApiError.mayHaveLanded`.
+   */
+  submitsTransaction?: boolean;
+  /**
+   * Go through this app's own `/api/oracle/*` rewrite (see `next.config.ts`)
+   * instead of calling the oracle directly. Only for `/auth/email/*`: it
+   * makes the session cookie first-party, which Safari needs. Everything
+   * else stays direct so the oracle's per-IP limits see the real client.
+   */
+  firstParty?: boolean;
 }
 
-export type ApiError = Error & { status?: number };
+export type ApiErrorKind = 'http' | 'network' | 'timeout';
+
+/** `.message` is for logs; show users `messageFromApiError(err)` instead. */
+export class ApiError extends Error {
+  constructor(
+    readonly kind: ApiErrorKind,
+    technicalMessage: string,
+    readonly details: {
+      status?: number;
+      /** The backend's own `message`, with string arrays joined. */
+      serverMessage?: string;
+      /** The transaction may be on-chain even though this call failed. */
+      mayHaveLanded?: boolean;
+    } = {},
+  ) {
+    super(technicalMessage);
+    this.name = 'ApiError';
+  }
+
+  get status(): number | undefined {
+    return this.details.status;
+  }
+
+  get serverMessage(): string | undefined {
+    return this.details.serverMessage;
+  }
+
+  get mayHaveLanded(): boolean {
+    return this.details.mayHaveLanded === true;
+  }
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { timeoutMs = READ_TIMEOUT_MS, submitsTransaction = false, firstParty = false, ...init } = options;
+  const label = `${init.method ?? 'GET'} ${path.split('?')[0]}`;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(firstParty ? `/api/oracle${path}` : `${config.oracleUrl}${path}`, {
+      ...init,
+      signal: controller.signal,
+      // The only cookie in play is the email session, which is first-party.
+      credentials: firstParty ? 'same-origin' : 'omit',
+      headers: {
+        // Only on writes: on a plain GET it would force a CORS preflight,
+        // doubling the round trips of every read.
+        ...(init.method && init.method !== 'GET' ? { 'content-type': 'application/json' } : {}),
+        ...init.headers,
+      },
+    });
+    // Inside the try: the body can stall or drop just like the headers can.
+    text = await res.text();
+  } catch (err) {
+    throw new ApiError(timedOut ? 'timeout' : 'network', `${label} ${timedOut ? 'timed out' : 'failed'}: ${String(err)}`, {
+      mayHaveLanded: submitsTransaction,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!res.ok) {
+    const serverMessage = parseServerMessage(text);
+    throw new ApiError('http', `${label} failed: ${res.status} ${serverMessage ?? '(no JSON message)'}`, {
+      status: res.status,
+      serverMessage,
+      // A 4xx is the backend saying the call was refused or failed on-chain.
+      // A 5xx on a submit can be a proxy giving up on a backend that is still
+      // waiting for the ledger.
+      mayHaveLanded: submitsTransaction && (res.status >= 500 || /not confirmed after/i.test(serverMessage ?? '')),
+    });
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError('http', `${label} returned ${res.status} with a non-JSON body`, {
+      status: res.status,
+      mayHaveLanded: submitsTransaction,
+    });
+  }
+}
+
+/** Nest errors are `{ statusCode, message }`, where `message` is a string or (from the validation pipe) a string array. */
+function parseServerMessage(body: string): string | undefined {
+  try {
+    const message = (JSON.parse(body) as { message?: unknown } | null)?.message;
+    if (typeof message === 'string') return message;
+    if (Array.isArray(message)) return message.filter((m) => typeof m === 'string').join('. ') || undefined;
+  } catch {
+    // Not JSON (a proxy's HTML error page, or an empty body).
+  }
+  return undefined;
+}
+
+export function errorStatus(err: unknown): number | undefined {
+  return err instanceof ApiError ? err.status : undefined;
+}
 
 /** True only for a real "this key is wrong/missing" response — see `AdminGuard`, which throws `UnauthorizedException` (401) specifically so callers like `AdminKeyProvider`'s probe can rely on this rather than guessing from a generic network failure. */
 export function isUnauthorized(err: unknown): boolean {
-  return (err as ApiError)?.status === 401;
+  return errorStatus(err) === 401;
+}
+
+/** An older backend answers a route it doesn't have with Nest's "Cannot GET /path", which is not the same as "looked, and found nothing". */
+export function isMissingEndpoint(err: unknown): boolean {
+  return errorStatus(err) === 404 && /^Cannot (GET|POST) /.test((err as ApiError).serverMessage ?? '');
+}
+
+export function mayHaveLanded(err: unknown): boolean {
+  return err instanceof ApiError && err.mayHaveLanded;
 }
 
 function adminGet<T>(path: string, adminKey: string): Promise<T> {
   return request<T>(path, { headers: { 'x-admin-key': adminKey } });
-}
-
-/** `request()` above throws a generic `METHOD /path failed: 400 {...}` error — pull the backend's own message out of the JSON body when possible instead of showing that raw text to a user. */
-export function messageFromApiError(err: unknown): string {
-  const message = err instanceof Error ? err.message : 'Something went wrong. Please try again.';
-  const jsonStart = message.indexOf('{');
-  if (jsonStart === -1) return message;
-  try {
-    const body = JSON.parse(message.slice(jsonStart)) as { message?: string };
-    return body.message ?? message;
-  } catch {
-    return message;
-  }
 }
 
 export interface WatchedMarket {
@@ -173,6 +278,9 @@ export interface SettlementCheck {
 }
 
 export const api = {
+  /** 404 on a backend that predates it; see `usePublicConfig`. */
+  getPublicConfig: () => request<{ network: string; emailLoginEnabled: boolean }>('/config/public'),
+
   listMarkets: () => request<WatchedMarket[]>('/markets'),
   /** Every tracked market for one feed, newest first — used to find a resolved market's auto-rolled successor (see MarketFactoryService in polaris-oracle). */
   listMarketsForFeed: (feedId: number) => request<WatchedMarket[]>(`/markets?feedId=${feedId}`),
@@ -189,13 +297,39 @@ export const api = {
     request<{ funded: boolean; alreadyExists: boolean }>('/markets/faucet', {
       method: 'POST',
       body: JSON.stringify({ address }),
+      timeoutMs: PREPARE_TIMEOUT_MS,
     }),
 
-  deployWallet: (publicKeyHex: string) =>
-    request<{ address: string }>('/wallets/deploy', {
-      method: 'POST',
-      body: JSON.stringify({ publicKeyHex }),
-    }),
+  /** `credentialId` lets the same passkey find this wallet again from another browser. Deterministic per key, so repeating it after a failure is safe. */
+  deployWallet: async (publicKeyHex: string, credentialId: string): Promise<{ address: string }> => {
+    const deploy = (body: Record<string, string>) =>
+      request<{ address: string }>('/wallets/deploy', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        timeoutMs: ONCHAIN_TIMEOUT_MS,
+      });
+    try {
+      return await deploy({ publicKeyHex, credentialId });
+    } catch (err) {
+      // An older backend whitelists its body fields and refuses this one.
+      if (errorStatus(err) === 400 && /property credentialId should not exist/.test((err as ApiError).serverMessage ?? '')) {
+        return deploy({ publicKeyHex });
+      }
+      throw err;
+    }
+  },
+
+  /** The caller MUST check a fresh passkey assertion against `publicKeyHex` before trusting `address` — see `signInWithPasskey`. */
+  getWalletByCredential: (credentialId: string) =>
+    request<{ address: string; publicKeyHex: string }>(
+      `/wallets/by-credential?credentialId=${encodeURIComponent(credentialId)}`,
+    ),
+
+  /** Contracts this wallet has acted on through the relay. Not proof of holding nothing elsewhere — see `usePortfolio`. */
+  getWalletActivity: (address: string) =>
+    request<{ contracts: { contractId: string; contractKind: 'market' | 'perpetual' }[] }>(
+      `/wallets/activity?address=${encodeURIComponent(address)}`,
+    ),
 
   /** Spendable native-XLM collateral balance, in stroops — same shape for a passkey or email-custodial wallet. */
   getBalance: (address: string) =>
@@ -211,7 +345,7 @@ export const api = {
   }) =>
     request<{ entryXdr: string; signaturePayloadHex: string; validUntilLedgerSeq: number }>(
       '/wallets/tx/prepare',
-      { method: 'POST', body: JSON.stringify(params) },
+      { method: 'POST', body: JSON.stringify(params), timeoutMs: PREPARE_TIMEOUT_MS },
     ),
 
   submitAuth: (params: {
@@ -222,21 +356,44 @@ export const api = {
     args: Record<string, string | number>;
     assertion: WebAuthnAssertion;
     contractKind?: 'market' | 'perpetual';
-  }) => request<{ txHash: string }>('/wallets/tx/submit', { method: 'POST', body: JSON.stringify(params) }),
+  }) =>
+    request<{ txHash: string }>('/wallets/tx/submit', {
+      method: 'POST',
+      body: JSON.stringify(params),
+      timeoutMs: ONCHAIN_TIMEOUT_MS,
+      submitsTransaction: true,
+    }),
 
   // email login (fallback for browsers/webviews without usable WebAuthn — see `wallet-provider.tsx`)
   requestEmailCode: (email: string) =>
-    request<{ sent: boolean }>('/auth/email/request', { method: 'POST', body: JSON.stringify({ email }) }),
+    request<{ sent: boolean }>('/auth/email/request', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+      firstParty: true,
+    }),
   verifyEmailCode: (email: string, code: string) =>
-    request<{ address: string }>('/auth/email/verify', { method: 'POST', body: JSON.stringify({ email, code }) }),
-  getEmailSession: () => request<{ email: string; address: string }>('/auth/email/me'),
-  emailLogout: () => request<{ ok: boolean }>('/auth/email/logout', { method: 'POST' }),
+    request<{ address: string }>('/auth/email/verify', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+      firstParty: true,
+      // First sign-in for an email creates its wallet on-chain.
+      timeoutMs: ONCHAIN_TIMEOUT_MS,
+    }),
+  getEmailSession: () => request<{ email: string; address: string }>('/auth/email/me', { firstParty: true }),
+  emailLogout: () => request<{ ok: boolean }>('/auth/email/logout', { method: 'POST', body: '{}', firstParty: true, timeoutMs: 8_000 }),
   emailTrade: (params: {
     contractId: string;
     function: string;
     args: Record<string, string | number>;
     contractKind?: 'market' | 'perpetual';
-  }) => request<{ txHash: string }>('/auth/email/trade', { method: 'POST', body: JSON.stringify(params) }),
+  }) =>
+    request<{ txHash: string }>('/auth/email/trade', {
+      method: 'POST',
+      body: JSON.stringify(params),
+      firstParty: true,
+      timeoutMs: ONCHAIN_TIMEOUT_MS,
+      submitsTransaction: true,
+    }),
 
   // perpetuals — see `polaris-oracle/README.md`'s "Perpetual markets" for
   // why this is a parallel set of endpoints/types, not a `market`-shaped
@@ -254,15 +411,17 @@ export const api = {
     request<WatchedPerpetual & { initTxHash: string }>('/perpetuals/create', {
       method: 'POST',
       headers: { 'x-admin-key': adminKey },
+      timeoutMs: ONCHAIN_TIMEOUT_MS,
       body: JSON.stringify(body),
     }),
   triggerTerminate: (adminKey: string, id: string) =>
-    request<WatchedPerpetual>(`/perpetuals/${id}/terminate`, { method: 'POST', headers: { 'x-admin-key': adminKey } }),
+    request<WatchedPerpetual>(`/perpetuals/${id}/terminate`, { method: 'POST', headers: { 'x-admin-key': adminKey }, timeoutMs: ONCHAIN_TIMEOUT_MS }),
   /** Admin-triggered, not scheduled — see `polaris-oracle/README.md`'s "Perpetual markets". Only meaningful for a perpetual whose `price_oracle` bundle is actually configured (`MOCK_REDSTONE_CONTRACT` set on the backend); otherwise the backend itself returns a clear error. */
   triggerCheckpoint: (adminKey: string, id: string) =>
     request<OnChainPerpetual & { txHash: string }>(`/perpetuals/${id}/checkpoint`, {
       method: 'POST',
       headers: { 'x-admin-key': adminKey },
+      timeoutMs: ONCHAIN_TIMEOUT_MS,
     }),
 
   // admin
@@ -270,12 +429,13 @@ export const api = {
     request<WatchedMarket & { initTxHash: string }>('/markets/create', {
       method: 'POST',
       headers: { 'x-admin-key': adminKey },
+      timeoutMs: ONCHAIN_TIMEOUT_MS,
       body: JSON.stringify(body),
     }),
   triggerSettle: (adminKey: string, id: string) =>
-    request<WatchedMarket>(`/markets/${id}/settle`, { method: 'POST', headers: { 'x-admin-key': adminKey } }),
+    request<WatchedMarket>(`/markets/${id}/settle`, { method: 'POST', headers: { 'x-admin-key': adminKey }, timeoutMs: ONCHAIN_TIMEOUT_MS }),
   triggerCancel: (adminKey: string, id: string) =>
-    request<WatchedMarket>(`/markets/${id}/cancel`, { method: 'POST', headers: { 'x-admin-key': adminKey } }),
+    request<WatchedMarket>(`/markets/${id}/cancel`, { method: 'POST', headers: { 'x-admin-key': adminKey }, timeoutMs: ONCHAIN_TIMEOUT_MS }),
 
   // admin dashboard — every call here is what AdminKeyProvider's gate probes with
   getAdminOverview: (adminKey: string) => adminGet<AdminOverview>('/admin/overview', adminKey),

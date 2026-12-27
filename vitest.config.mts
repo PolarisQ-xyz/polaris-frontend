@@ -8,6 +8,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.spec.ts'],
+    // Node 25+ has its own `localStorage` global (undefined without a file to
+    // back it), which hides jsdom's.
+    execArgv: ['--no-experimental-webstorage'],
+    include: ['src/**/*.spec.{ts,tsx}'],
   },
 });
