@@ -99,10 +99,13 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError('http', `${label} failed: ${res.status} ${serverMessage ?? '(no JSON message)'}`, {
       status: res.status,
       serverMessage,
-      // A 4xx is the backend saying the call was refused or failed on-chain.
-      // A 5xx on a submit can be a proxy giving up on a backend that is still
+      // A 4xx is the backend saying the call was refused or failed on-chain,
+      // and its own 503 (one with a message) means "never sent". Any other 5xx
+      // on a submit can be a proxy giving up on a backend that is still
       // waiting for the ledger.
-      mayHaveLanded: submitsTransaction && (res.status >= 500 || /not confirmed after/i.test(serverMessage ?? '')),
+      mayHaveLanded:
+        submitsTransaction &&
+        ((res.status >= 500 && !(res.status === 503 && serverMessage)) || /not confirmed after/i.test(serverMessage ?? '')),
     });
   }
   try {

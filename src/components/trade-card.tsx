@@ -15,6 +15,12 @@ import { useNextRound } from '@/lib/use-next-round';
 import { useNow } from '@/lib/use-now';
 import { useTrade } from '@/lib/use-trade';
 
+const OUTCOME_TEXT = {
+  ResolvedYes: 'This market has closed. The result was YES.',
+  ResolvedNo: 'This market has closed. The result was NO.',
+  Cancelled: 'This market was cancelled.',
+} as const;
+
 /**
  * A classic market's trade card: trade while it's open, see the result and
  * collect once it isn't. Used by the market page and the featured market on
@@ -105,7 +111,7 @@ export function TradeCard({
 
   const pos = position ? { yes: BigInt(position.yes), no: BigInt(position.no) } : null;
   const holds = !!pos && (pos.yes > 0n || pos.no > 0n);
-  const outcome: MarketStatus | null = state && state.status !== 'Open' ? state.status : null;
+  const outcome: Exclude<MarketStatus, 'Open'> | null = state && state.status !== 'Open' ? state.status : null;
   const payout = outcome && pos ? redeemableValue(outcome, pos) : 0n;
 
   let body: React.ReactNode;
@@ -136,7 +142,7 @@ export function TradeCard({
           <ResultReveal status={outcome} position={pos} nextRoundHref={nextRoundHref} />
         ) : (
           <p className="text-sm text-[var(--muted)]">
-            {outcome ? 'Trading is closed.' : 'Trading has closed. Waiting for the result, which usually takes a few minutes.'}
+            {outcome ? OUTCOME_TEXT[outcome] : 'Trading has closed. Waiting for the result, which usually takes a few minutes.'}
           </p>
         )}
         {payout > 0n && (

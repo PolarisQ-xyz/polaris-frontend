@@ -23,7 +23,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     const oracleUrl = (process.env.NEXT_PUBLIC_ORACLE_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
     return [
-      { source: '/api/oracle/auth/email/:path*', destination: `${oracleUrl}/auth/email/:path*` },
+      // Named one by one: with a wildcard, `%2e%2e` segments reach any oracle route through this site.
+      {
+        source: '/api/oracle/auth/email/:action(request|verify|logout|me|trade)',
+        destination: `${oracleUrl}/auth/email/:action`,
+      },
     ];
   },
 
