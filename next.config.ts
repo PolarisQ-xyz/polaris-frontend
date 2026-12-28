@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   },
 
   /**
-   * Email login only, so its session cookie belongs to this site: Safari
+   * The email login calls that use the session, so its cookie belongs to this site: Safari
    * drops cookies set by the oracle's own domain. The browser's `Origin`
    * header is passed through unchanged, so this site's origin must be in the
    * oracle's CORS_ORIGINS, exactly as for the direct calls. Everything else
@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
     return [
       // Named one by one: with a wildcard, `%2e%2e` segments reach any oracle route through this site.
       {
-        source: '/api/oracle/auth/email/:action(request|verify|logout|me|trade)',
+        source: '/api/oracle/auth/email/:action(verify|logout|me|trade)',
         destination: `${oracleUrl}/auth/email/:action`,
       },
     ];

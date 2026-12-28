@@ -47,6 +47,13 @@ describe('request routing', () => {
     expect(fetchMock.mock.calls[1][1]!.headers).toEqual({});
   });
 
+  it('asks for a login code directly, so the oracle can limit codes per client', async () => {
+    respond(200, { sent: true });
+    await api.requestEmailCode('a@b.c');
+    expect(fetchMock.mock.calls[0][0]).toMatch(/^http.*\/auth\/email\/request$/);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'omit', headers: { 'content-type': 'application/json' } });
+  });
+
   it('declares JSON on every email write, which the oracle requires', async () => {
     respond(200, { ok: true });
     await api.emailLogout();

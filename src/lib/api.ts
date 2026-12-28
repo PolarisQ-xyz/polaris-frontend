@@ -20,7 +20,7 @@ interface RequestOptions extends RequestInit {
   submitsTransaction?: boolean;
   /**
    * Go through this app's own `/api/oracle/*` rewrite (see `next.config.ts`)
-   * instead of calling the oracle directly. Only for `/auth/email/*`: it
+   * instead of calling the oracle directly. Only for the `/auth/email/*` calls that use the session: it
    * makes the session cookie first-party, which Safari needs. Everything
    * else stays direct so the oracle's per-IP limits see the real client.
    */
@@ -372,7 +372,8 @@ export const api = {
     request<{ sent: boolean }>('/auth/email/request', {
       method: 'POST',
       body: JSON.stringify({ email }),
-      firstParty: true,
+      // Direct, unlike the calls below: it sets no cookie, and the oracle
+      // limits codes per client address, which the rewrite would hide.
     }),
   verifyEmailCode: (email: string, code: string) =>
     request<{ address: string }>('/auth/email/verify', {
