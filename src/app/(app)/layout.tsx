@@ -4,12 +4,21 @@ import Link from 'next/link';
 import { useWallet } from '@/lib/wallet-provider';
 import { usePortfolio } from '@/lib/use-portfolio';
 import { AuthControls } from '@/components/auth-controls';
+import { NotFramed } from '@/components/not-framed';
 import { TestnetNotice } from '@/components/testnet-notice';
 import { stroopsToXlm } from '@/lib/format';
 
 const NAV_LINK = 'inline-flex min-h-11 items-center hover:text-[var(--ink)]';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <NotFramed>
+      <AppFrame>{children}</AppFrame>
+    </NotFramed>
+  );
+}
+
+function AppFrame({ children }: { children: React.ReactNode }) {
   const { wallet, error } = useWallet();
   const portfolio = usePortfolio({ checkEverything: false });
 

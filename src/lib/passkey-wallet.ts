@@ -15,6 +15,7 @@ import {
   signWithPasskey,
   verifySignInAssertion,
   type PasskeyIdentity,
+  type SignInAssertion,
 } from './webauthn';
 
 export type { StoredWallet } from './wallet-storage';
@@ -53,8 +54,12 @@ export class WalletSetupUnfinishedError extends Error {
  */
 export async function createPasskeyWallet(onStep: (step: WalletStep) => void, signal?: AbortSignal): Promise<PasskeyWallet> {
   let identity: PasskeyIdentity | null = loadPendingPasskey();
-  if (!identity) {
-    onStep('passkey');
+  onStep('passkey');
+  if (identity) {
+    // It may be from someone else who used this browser. Finishing it without
+    // asking would sign this person into a wallet the other one controls.
+    await confirmPasskey(identity, await requestSignInAssertion(signal, identity.credentialId));
+  } else {
     // Shown in the OS passkey picker, where several identical names would be impossible to tell apart.
     const name = `Polaris (${new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })})`;
     identity = await registerPasskey(
@@ -65,6 +70,17 @@ export async function createPasskeyWallet(onStep: (step: WalletStep) => void, si
     savePendingPasskey(identity);
   }
   return deployFor(identity, onStep);
+}
+
+async function confirmPasskey(identity: PasskeyIdentity, assertion: SignInAssertion): Promise<void> {
+  if (!(await verifySignInAssertion(assertion, identity.publicKeyHex))) {
+    throw new WalletSignInError("We couldn't confirm that passkey, so we didn't finish setting up the account.", false);
+  }
+}
+
+/** Forgets a passkey whose wallet was never confirmed, so a new account can be made. Nothing was put in that wallet; if it does exist, "Sign in" still finds it. */
+export function discardPendingPasskey(): void {
+  savePendingPasskey(null);
 }
 
 async function deployFor(identity: PasskeyIdentity, onStep: (step: WalletStep) => void): Promise<PasskeyWallet> {
@@ -107,7 +123,10 @@ export async function signInWithPasskey(onStep: (step: WalletStep) => void, sign
   }
 
   const pending = loadPendingPasskey();
-  if (pending?.credentialId === credentialId) return deployFor(pending, onStep);
+  if (pending?.credentialId === credentialId) {
+    await confirmPasskey(pending, assertion);
+    return deployFor(pending, onStep);
+  }
 
   onStep('finding');
   let found: { address: string; publicKeyHex: string };

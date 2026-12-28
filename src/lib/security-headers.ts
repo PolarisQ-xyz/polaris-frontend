@@ -11,6 +11,9 @@ interface Options {
   isDev?: boolean;
 }
 
+/** A Stellar contract address. */
+const CONTRACT_ID = 'C[A-Z2-7]{55}';
+
 function originOf(oracleUrl: string): string {
   let url: URL | undefined;
   try {
@@ -61,8 +64,10 @@ export function contentSecurityPolicy({
 
 /**
  * Header rules for next.config.ts. The two sources never overlap, so a page
- * gets exactly one policy. Only `/embed/<id>` may be framed, by any site:
- * that is what the widget is for.
+ * gets exactly one policy. Only `/embed/<contract id>` may be framed, by any
+ * site: that is what the widget is for. Anything looser also lets sites frame
+ * the "not found" page, whose links lead into the app without a page load and
+ * so without these headers; `NotFramed` is the second line of defence.
  *
  * `publickey-credentials-*=(self)` is enough for the widget too. A page that
  * frames it grants the permission with the iframe's `allow` attribute; this
@@ -92,9 +97,9 @@ export function securityHeaders(options: Options): HeaderRule[] {
 
   return [
     {
-      source: '/((?!embed/).*)',
+      source: `/((?!embed/${CONTRACT_ID}$).*)`,
       headers: [...common, csp(false), { key: 'X-Frame-Options', value: 'DENY' }],
     },
-    { source: '/embed/:path*', headers: [...common, csp(true)] },
+    { source: `/embed/:id(${CONTRACT_ID})`, headers: [...common, csp(true)] },
   ];
 }

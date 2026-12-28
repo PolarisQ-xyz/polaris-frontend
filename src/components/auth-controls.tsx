@@ -61,7 +61,7 @@ export function AuthControls({ variant = 'header' }: { variant?: 'header' | 'pan
 }
 
 function SignedOut({ panel }: { panel: boolean }) {
-  const { connecting, step, error, suggestCreate, setupUnfinished, webauthnSupported, signIn, createWallet, cancelPrompt, codeSentTo } =
+  const { connecting, step, error, suggestCreate, setupUnfinished, webauthnSupported, signIn, createWallet, startOver, cancelPrompt, codeSentTo } =
     useWallet();
   const emailEnabled = useEmailLoginEnabled();
   const [showEmail, setShowEmail] = useState(false);
@@ -132,6 +132,11 @@ function SignedOut({ panel }: { panel: boolean }) {
         <p className={cn('text-xs text-[var(--muted)]', !panel && 'max-w-[240px] text-right')}>
           Uses Face ID or Touch ID. No password, no seed phrase, no app to install.
         </p>
+      )}
+      {setupUnfinished && (
+        <button type="button" onClick={startOver} className={cn(LINK, panel && 'justify-center')}>
+          Not yours? Start over
+        </button>
       )}
       {emailEnabled && (
         <button type="button" onClick={() => setShowEmail(true)} className={cn(LINK, panel && 'justify-center')}>

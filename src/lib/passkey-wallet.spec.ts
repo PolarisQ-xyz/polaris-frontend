@@ -2,7 +2,7 @@
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
-import { createPasskeyWallet, signInWithPasskey, WalletSetupUnfinishedError, WalletSignInError } from './passkey-wallet';
+import { createPasskeyWallet, discardPendingPasskey, signInWithPasskey, WalletSetupUnfinishedError, WalletSignInError } from './passkey-wallet';
 import {
   clearActiveWallet,
   findKnownWallet,
@@ -176,6 +176,27 @@ describe('creating an account', () => {
     vi.spyOn(api, 'deployWallet').mockRejectedValueOnce(http(500, 'x')).mockResolvedValueOnce({ address: 'CNEW' });
     await expect(createPasskeyWallet(noStep)).rejects.toThrow();
     expect((await signInWithPasskey(noStep)).address).toBe('CNEW');
+  });
+
+  it("does not finish someone else's account without their passkey", async () => {
+    const theirs = new FakePasskey(5);
+    plugIn(theirs);
+    const deploy = vi.spyOn(api, 'deployWallet').mockRejectedValueOnce(http(500, 'x')).mockResolvedValue({ address: 'CNEW' });
+    await expect(createPasskeyWallet(noStep)).rejects.toThrow();
+
+    credentials.get.mockRejectedValueOnce(new DOMException('no passkey here', 'NotAllowedError'));
+    await expect(createPasskeyWallet(noStep)).rejects.toThrow('no passkey here');
+    expect(credentials.get.mock.calls[0][0].publicKey.allowCredentials).toHaveLength(1);
+    const other = new FakePasskey(5); // claims the same id, holds another key
+    credentials.get.mockImplementationOnce(async (o: CredentialRequestOptions) => other.get(o));
+    await expect(createPasskeyWallet(noStep)).rejects.toBeInstanceOf(WalletSignInError);
+    expect(deploy).toHaveBeenCalledTimes(1);
+    expect(loadActiveWallet()).toBeNull();
+
+    discardPendingPasskey();
+    const mine = new FakePasskey(6);
+    plugIn(mine);
+    expect((await createPasskeyWallet(noStep)).credentialId).toBe(mine.credentialId);
   });
 
   it('stops offering to finish a passkey the backend will never accept', async () => {

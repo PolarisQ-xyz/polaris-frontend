@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   createPasskeyWallet,
+  discardPendingPasskey,
   signInWithPasskey,
   WalletSetupUnfinishedError,
   WalletSignInError,
@@ -31,7 +32,7 @@ interface WalletContextValue {
   error: string | null;
   /** The last attempt suggests this person should create an account (no match for their passkey) or finish creating one. */
   suggestCreate: boolean;
-  /** A passkey was registered but its wallet isn't deployed yet; `createWallet` finishes it without a new passkey. */
+  /** A passkey was registered but its wallet isn't deployed yet; `createWallet` finishes it with that same passkey. */
   setupUnfinished: boolean;
   /** False in a browser/webview with no WebAuthn API at all. */
   webauthnSupported: boolean;
@@ -40,6 +41,8 @@ interface WalletContextValue {
   signIn: () => Promise<StoredWallet | null>;
   /** Make a new account, or finish an interrupted one. */
   createWallet: () => Promise<StoredWallet | null>;
+  /** Forget the unfinished account, to make a new one instead. */
+  startOver: () => void;
   /** Aborts an in-flight passkey prompt. No effect once the on-chain part has started. */
   cancelPrompt: () => void;
 
@@ -136,7 +139,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setError(err.message);
         setSuggestCreate(err.offerCreate);
       } else if (err instanceof WalletSetupUnfinishedError) {
-        setError(`${err.message} Try again to finish. You won't need another passkey.`);
+        setError(`${err.message} Try again to finish with the same passkey.`);
         setSuggestCreate(true);
       } else if (err instanceof ApiError) {
         setError(messageFromApiError(err));
@@ -154,6 +157,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(() => runPasskeyFlow('sign-in'), [runPasskeyFlow]);
   const createWallet = useCallback(() => runPasskeyFlow('create'), [runPasskeyFlow]);
+
+  const startOver = useCallback(() => {
+    discardPendingPasskey();
+    setSetupUnfinished(false);
+    setError(null);
+  }, []);
 
   const requestEmailCode = useCallback(async (email: string) => {
     setEmailBusy(true);
@@ -232,6 +241,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         webauthnSupported,
         signIn,
         createWallet,
+        startOver,
         cancelPrompt,
         codeSentTo,
         emailBusy,

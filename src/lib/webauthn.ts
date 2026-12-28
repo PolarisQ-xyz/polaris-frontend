@@ -204,10 +204,10 @@ export interface SignInAssertion {
   challenge: Uint8Array;
 }
 
-/** Asks for any passkey saved for this site. Proves nothing by itself: see `verifySignInAssertion`. */
-export async function requestSignInAssertion(signal?: AbortSignal): Promise<SignInAssertion> {
+/** Asks for any passkey saved for this site, or for `credentialId` only. Proves nothing by itself: see `verifySignInAssertion`. */
+export async function requestSignInAssertion(signal?: AbortSignal, credentialId?: string): Promise<SignInAssertion> {
   const challenge = crypto.getRandomValues(new Uint8Array(32));
-  return { ...(await promptAssertion(challenge, undefined, signal)), challenge };
+  return { ...(await promptAssertion(challenge, credentialId, signal)), challenge };
 }
 
 /**

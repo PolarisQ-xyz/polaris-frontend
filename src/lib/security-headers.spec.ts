@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
 import { contentSecurityPolicy, securityHeaders } from './security-headers';
 
 const oracleUrl = 'https://oracle.example/api/';
@@ -53,11 +54,24 @@ describe('securityHeaders', () => {
   const [site, embed] = rules.map((r) => Object.fromEntries(r.headers.map((h) => [h.key, h.value])));
 
   it('blocks framing everywhere except the widget', () => {
-    expect(rules.map((r) => r.source)).toEqual(['/((?!embed/).*)', '/embed/:path*']);
     expect(site['X-Frame-Options']).toBe('DENY');
     expect(site['Content-Security-Policy']).toContain("frame-ancestors 'none'");
     expect(embed['X-Frame-Options']).toBeUndefined();
     expect(embed['Content-Security-Policy']).not.toContain('frame-ancestors');
+  });
+
+  it.each([
+    [`/embed/C${'A'.repeat(55)}`, true],
+    ['/', false],
+    ['/trade', false],
+    ['/embed', false],
+    ['/embed/nope', false],
+    [`/embed/C${'A'.repeat(55)}/more`, false],
+    [`/embed/C${'A'.repeat(56)}`, false],
+  ])('%s: frameable is %s', (path, frameable) => {
+    const matching = rules.filter((r) => getPathMatch(r.source)(path));
+    expect(matching).toHaveLength(1);
+    expect(matching[0] === rules[1]).toBe(frameable);
   });
 
   it('sends the shared headers on both, and keeps passkeys usable', () => {
