@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="description" content="A test screen. Nothing here is real and no money moves.">
+<title>Protect a dollar bill (test)</title>
+<style>
+:root{--ink:#14211b;--soft:#55635c;--line:#d5ddd8;--bg:#f6f8f6;--card:#fff;--go:#0b6b45;--go-ink:#fff;--tint:#e3f1ea}
+@media (prefers-color-scheme:dark){:root{--ink:#edf3ef;--soft:#a5b3ab;--line:#33403a;--bg:#101613;--card:#18201c;--go:#4fc592;--go-ink:#07130d;--tint:#1b3228}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:460px;margin:0 auto;padding:16px 20px 40px;min-height:100vh;display:flex;flex-direction:column}
+.test{font-size:14px;color:var(--soft);margin:0 0 36px}
+section{display:flex;flex-direction:column;flex:1}
+section[hidden]{display:none}
+h1{font-size:32px;line-height:1.2;letter-spacing:-.02em;margin:0 0 28px;text-wrap:balance}
+h1:focus{outline:none}
+label{display:block;font-weight:600;margin-bottom:6px}
+.field{margin-bottom:20px}
+.box{display:flex;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:0 16px}
+.box:focus-within{border-color:var(--go);box-shadow:0 0 0 3px var(--tint)}
+.box span{font-size:24px;color:var(--soft);margin-right:6px}
+input{border:0;background:none;color:inherit;font:inherit;font-size:24px;height:60px;width:100%;min-width:0;outline:none}
+input[type=date]{font-size:19px}
+.err{color:#b3261e;font-size:15px;margin:6px 0 0}
+@media (prefers-color-scheme:dark){.err{color:#ff9d94}}
+.err:empty{display:none}
+button{font:inherit;cursor:pointer;color:inherit}
+.main{margin-top:auto;min-height:58px;border:0;border-radius:14px;background:var(--go);color:var(--go-ink);font-weight:650;font-size:18px;padding:12px 18px}
+.back{align-self:center;background:none;border:0;min-height:44px;margin-top:8px;color:var(--soft);text-decoration:underline}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+input:focus-visible{outline:none}
+fieldset{border:0;padding:0;margin:0 0 24px}
+legend{font-weight:600;margin-bottom:8px;padding:0}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opts button{background:var(--card);border:1.5px solid var(--line);border-radius:12px;min-height:52px;font-weight:600;font-variant-numeric:tabular-nums}
+.opts button[aria-pressed=true]{border-color:var(--go);background:var(--tint)}
+dl{margin:0 0 28px}
+dl div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+dt{color:var(--soft)}dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+p{margin:0 0 20px}.soft{color:var(--soft);font-size:15px}
+.msg{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:24px}
+.msg b{display:block;font-size:22px;margin-bottom:4px}
+@media (prefers-reduced-motion:no-preference){.msg{animation:in .35s ease-out}@keyframes in{from{transform:translateY(-14px);opacity:0}}}
+</style>
+</head>
+<body>
+<main>
+  <p class="test">Polaris test screen. Nothing here is real and no money moves.</p>
+
+  <section id="s1">
+    <h1 tabindex="-1">What do you have to pay in dollars?</h1>
+    <form id="bill" novalidate style="display:flex;flex-direction:column;flex:1">
+      <div class="field">
+        <label for="usd">Amount</label>
+        <div class="box"><span aria-hidden="true">$</span><input id="usd" inputmode="decimal" autocomplete="off" aria-describedby="usdErr"></div>
+        <p class="err" id="usdErr" role="alert"></p>
+      </div>
+      <div class="field">
+        <label for="date">Due date</label>
+        <div class="box"><input id="date" type="date" aria-describedby="dateErr"></div>
+        <p class="err" id="dateErr" role="alert"></p>
+      </div>
+      <button class="main">See my price</button>
+    </form>
+  </section>
+
+  <section id="s2" hidden>
+    <h1 tabindex="-1" id="promise"></h1>
+    <fieldset>
+      <legend>Pay me if the dollar is above</legend>
+      <div class="opts" id="opts"></div>
+    </fieldset>
+    <dl>
+      <div><dt>Your bill today</dt><dd id="now"></dd></div>
+      <div><dt id="thenL"></dt><dd id="then"></dd></div>
+      <div><dt>You would receive</dt><dd id="get"></dd></div>
+    </dl>
+    <p class="soft" id="limits"></p>
+    <button class="main" id="buy"></button>
+    <button class="back" data-to="s1">Change my bill</button>
+  </section>
+
+  <section id="s3" hidden>
+    <h1 tabindex="-1">Your bill is protected</h1>
+    <p id="done"></p>
+    <p class="soft">You don't need to file a claim or do anything else.</p>
+    <button class="main" data-end="up">Show me if the dollar goes up</button>
+    <button class="back" data-end="flat">Show me if it doesn't</button>
+  </section>
+
+  <section id="s4" hidden>
+    <h1 tabindex="-1" id="endDate"></h1>
+    <div class="msg"><b id="endTitle"></b><span id="endBody"></span></div>
+    <dl id="sum"></dl>
+    <button class="main" id="other"></button>
+    <button class="back" data-to="s1">Start again</button>
+  </section>
+</main>
+<script>
+// Assumptions behind the price. Not market prices: illustrative only.
+const RATE = 1393.57;            // naira per dollar, Reflector mainnet, 29 Dec 2026
+const YEARLY_SWING = 0.15;       // assumed volatility
+const MARGIN = 1.25;             // fair price plus 25% for whoever carries the risk
+const MIN = 20, MAX = 5000, MIN_DAYS = 7, MAX_DAYS = 90;
+
+const $ = (id) => document.getElementById(id);
+const naira = (n) => '₦' + Math.round(n).toLocaleString('en-NG');
+const DAY = 864e5;
+const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const iso = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+const daysTo = (v) => Math.round((new Date(v + 'T00:00') - midnight(new Date())) / DAY);
+const plus = (n) => { const d = midnight(new Date()); d.setDate(d.getDate() + n); return d; };
+const pretty = (v) => new Date(v + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+
+function normal(x) {             // chance that a standard normal is below x
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const p = Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI) *
+    t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x > 0 ? 1 - p : p;
+}
+function quote(usd, days, trigger) {
+  const s = YEARLY_SWING * Math.sqrt(days / 365);
+  const chance = normal((Math.log(RATE / trigger) - s * s / 2) / s);
+  const payout = Math.round(usd * (trigger - RATE) / 100) * 100;
+  return { payout, chance, price: Math.max(100, Math.ceil(payout * chance * MARGIN / 100) * 100) };
+}
+const TRIGGERS = [1425, 1450, 1500];
+const bill = { usd: 0, date: '', trigger: 1450 };
+
+function show(id) {
+  for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id;
+  scrollTo(0, 0);
+  document.querySelector('#' + id + ' h1').focus();
+}
+function renderQuote() {
+  const q = quote(bill.usd, daysTo(bill.date), bill.trigger), t = naira(bill.trigger), d = pretty(bill.date);
+  $('promise').textContent = `If $1 costs more than ${t} on ${d}, you get ${naira(q.payout)}.`;
+  $('opts').replaceChildren(...TRIGGERS.map((k) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = naira(k); b.setAttribute('aria-pressed', k === bill.trigger);
+    b.onclick = () => { bill.trigger = k; renderQuote(); [...$('opts').children][TRIGGERS.indexOf(k)].focus(); };
+    return b;
+  }));
+  $('now').textContent = naira(bill.usd * RATE);
+  $('thenL').textContent = `Your bill at ${t}`;
+  $('then').textContent = naira(bill.usd * bill.trigger);
+  $('get').textContent = naira(q.payout);
+  $('limits').textContent = `If the dollar is at ${t} or below that day, you get nothing back. If it is far above, you still get ${naira(q.payout)}. We use the official rate, which can differ from the street rate.`;
+  $('buy').textContent = `Protect my bill for ${naira(q.price)}`;
+}
+function renderEnd(up) {
+  const q = quote(bill.usd, daysTo(bill.date), bill.trigger);
+  const rate = up ? bill.trigger + 20 : Math.round(RATE);
+  $('endDate').textContent = `It's ${pretty(bill.date)}. $1 costs ${naira(rate)}.`;
+  $('endTitle').textContent = up ? `${naira(q.payout)} received` : 'Your bill did not go up';
+  $('endBody').textContent = up ? 'The dollar went up, so we paid you.' : 'Your protection has ended. There is nothing to pay back.';
+  const rows = [['Your bill', bill.usd * rate], ['You paid us', q.price]];
+  if (up) rows.push(['We paid you', -q.payout]);
+  rows.push(['Total cost to you', bill.usd * rate + q.price - (up ? q.payout : 0)]);
+  $('sum').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v < 0 ? '−' : ''}${naira(Math.abs(v))}</dd></div>`).join('');
+  $('other').textContent = up ? "Show me if it doesn't go up" : 'Show me if it goes up';
+  $('other').onclick = () => renderEnd(!up);
+  show('s4');
+}
+$('bill').onsubmit = (e) => {
+  e.preventDefault();
+  const raw = $('usd').value.replace(/[$,\s]/g, ''), usd = Number(raw), days = daysTo($('date').value);
+  const okUsd = /^\d+(\.\d{1,2})?$/.test(raw) && usd >= MIN && usd <= MAX;
+  const okDate = days >= MIN_DAYS && days <= MAX_DAYS;
+  $('usdErr').textContent = okUsd ? '' : `Enter an amount from $${MIN} to $${MAX.toLocaleString('en')}.`;
+  $('dateErr').textContent = okDate ? '' : `Choose a date from ${pretty(iso(plus(MIN_DAYS)))} to ${pretty(iso(plus(MAX_DAYS)))}.`;
+  if (!okUsd) return $('usd').focus();
+  if (!okDate) return $('date').focus();
+  Object.assign(bill, { usd, date: $('date').value, trigger: 1450 });
+  renderQuote(); show('s2');
+};
+$('buy').onclick = () => {
+  const q = quote(bill.usd, daysTo(bill.date), bill.trigger);
+  $('done').textContent = `If $1 costs more than ${naira(bill.trigger)} on ${pretty(bill.date)}, ${naira(q.payout)} arrives in your account that day.`;
+  show('s3');
+};
+for (const b of document.querySelectorAll('[data-to]')) b.onclick = () => show(b.dataset.to);
+for (const b of document.querySelectorAll('[data-end]')) b.onclick = () => renderEnd(b.dataset.end === 'up');
+$('date').min = iso(plus(MIN_DAYS)); $('date').max = iso(plus(MAX_DAYS));
+</script>
+</body>
+</html>
