@@ -185,6 +185,30 @@ describe("the backend's own 503 on a submit", () => {
 });
 
 describe('email trades', () => {
+  const trade = () => api.emailTrade({ contractId: 'C', function: 'buy', args: {} });
+
+  it.each([
+    ['the connection drops', () => Promise.reject(new TypeError('fetch failed'))],
+    ['a proxy loses the backend', () => Promise.resolve(new Response('Internal Server Error', { status: 500 }))],
+  ])('are sent once more, with the same id, if %s', async (_, lost) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(lost).mockResolvedValueOnce(new Response('{"txHash":"t"}'));
+    await expect(trade()).resolves.toEqual({ txHash: 't' });
+    const [first, second] = fetchMock.mock.calls.map((c) => c[1]?.body);
+    expect(second).toBe(first);
+  });
+
+  it.each([400, 429, 504])('are not sent again after a %i', async (status) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{"message":"no"}', { status }));
+    await expect(trade()).rejects.toMatchObject({ status });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('are sent twice at most, and then may have landed', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+    expect(mayHaveLanded(await failure(trade()))).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('carry a new id each time, so the backend can spot a re-sent request', async () => {
     const ids: string[] = [];
     for (let i = 0; i < 2; i++) {

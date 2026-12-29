@@ -118,6 +118,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 }
 
+/** The answer was lost on the way, as opposed to slow (a timeout, a 504) or refused. A proxy whose connection to the backend drops answers 500 or 502. */
+function lostConnection(err: unknown): boolean {
+  if (!(err instanceof ApiError) || !err.mayHaveLanded) return false;
+  return err.kind === 'network' || err.status === 500 || err.status === 502;
+}
+
 /** Nest errors are `{ statusCode, message }`, where `message` is a string or (from the validation pipe) a string array. */
 function parseServerMessage(body: string): string | undefined {
   try {
@@ -385,20 +391,32 @@ export const api = {
     }),
   getEmailSession: () => request<{ email: string; address: string }>('/auth/email/me', { firstParty: true }),
   emailLogout: () => request<{ ok: boolean }>('/auth/email/logout', { method: 'POST', body: '{}', firstParty: true, timeoutMs: 8_000 }),
-  /** The id lets the backend recognise a request the browser or a proxy re-sent by itself, so it can't trade twice. */
+  /**
+   * The id lets the backend recognise a request that was sent again, so it
+   * can't trade twice. That also makes it safe to send again ourselves when
+   * the connection drops: the backend answers with the first one's outcome,
+   * or runs it if it never arrived.
+   */
   emailTrade: (params: {
     contractId: string;
     function: string;
     args: Record<string, string | number>;
     contractKind?: 'market' | 'perpetual';
-  }) =>
-    request<{ txHash: string }>('/auth/email/trade', {
-      method: 'POST',
-      body: JSON.stringify({ ...params, requestId: crypto.randomUUID() }),
-      firstParty: true,
-      timeoutMs: ONCHAIN_TIMEOUT_MS,
-      submitsTransaction: true,
-    }),
+  }) => {
+    const body = JSON.stringify({ ...params, requestId: crypto.randomUUID() });
+    const send = () =>
+      request<{ txHash: string }>('/auth/email/trade', {
+        method: 'POST',
+        body,
+        firstParty: true,
+        timeoutMs: ONCHAIN_TIMEOUT_MS,
+        submitsTransaction: true,
+      });
+    return send().catch((err: unknown) => {
+      if (lostConnection(err)) return send();
+      throw err;
+    });
+  },
 
   // perpetuals — see `polaris-oracle/README.md`'s "Perpetual markets" for
   // why this is a parallel set of endpoints/types, not a `market`-shaped
