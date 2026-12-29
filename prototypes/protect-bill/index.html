@@ -15,7 +15,7 @@ main{max-width:460px;margin:0 auto;padding:16px 20px 40px;min-height:100vh;displ
 .test{font-size:14px;color:var(--soft);margin:0 0 36px}
 section{display:flex;flex-direction:column;flex:1}
 section[hidden]{display:none}
-h1{font-size:32px;line-height:1.2;letter-spacing:-.02em;margin:0 0 28px;text-wrap:balance}
+h1{font-size:28px;line-height:1.2;letter-spacing:-.02em;margin:0 0 28px;text-wrap:balance}
 h1:focus{outline:none}
 label{display:block;font-weight:600;margin-bottom:6px}
 .field{margin-bottom:20px}
@@ -34,9 +34,15 @@ button{font:inherit;cursor:pointer;color:inherit}
 input:focus-visible{outline:none}
 fieldset{border:0;padding:0;margin:0 0 24px}
 legend{font-weight:600;margin-bottom:8px;padding:0}
-.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.opts button{background:var(--card);border:1.5px solid var(--line);border-radius:12px;min-height:52px;font-weight:600;font-variant-numeric:tabular-nums}
-.opts button[aria-pressed=true]{border-color:var(--go);background:var(--tint)}
+.opts,.ends{display:grid;gap:8px}.ends{grid-template-columns:repeat(2,1fr)}
+.opts button,.ends button{background:var(--card);border:1.5px solid var(--line);border-radius:12px;min-height:48px;font-variant-numeric:tabular-nums}
+.opts button{display:grid;gap:2px;padding:12px 16px;text-align:left}.opts span{font-size:16px;color:var(--soft)}
+.opts [aria-pressed=true],.ends [aria-pressed=true]{border-color:var(--go);background:var(--tint);box-shadow:inset 0 0 0 1px var(--go)}
+table{width:100%;border-collapse:collapse;margin:0 0 20px;font-variant-numeric:tabular-nums}
+caption{text-align:left;font-weight:600;margin-bottom:4px}
+th,td{padding:10px 0;border-bottom:1px solid var(--line);text-align:right;font-weight:400}th:first-child{text-align:left}
+thead th{color:var(--soft);font-size:15px}
+.bar{position:sticky;bottom:0;padding:12px 0;background:var(--bg);display:grid}
 dl{margin:0 0 28px}
 dl div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
 dt{color:var(--soft)}dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
@@ -69,33 +75,30 @@ p{margin:0 0 20px}.soft{color:var(--soft);font-size:15px}
 
   <section id="s2" hidden>
     <h1 tabindex="-1" id="promise"></h1>
+    <p id="lose"></p>
     <fieldset>
-      <legend>Pay me if the dollar is above</legend>
+      <legend>Choose your level</legend>
       <div class="opts" id="opts"></div>
     </fieldset>
-    <dl>
-      <div><dt>Your bill today</dt><dd id="now"></dd></div>
-      <div><dt id="thenL"></dt><dd id="then"></dd></div>
-      <div><dt>You would receive</dt><dd id="get"></dd></div>
-    </dl>
-    <p class="soft" id="limits"></p>
-    <button class="main" id="buy"></button>
+    <table>
+      <caption id="cap"></caption>
+      <thead><tr><th scope="col">If $1 costs</th><th scope="col">Your bill is</th><th scope="col">You get</th></tr></thead>
+      <tbody id="cases"></tbody>
+    </table>
+    <p>We use the official rate, not the street rate. They can differ.</p>
+    <div class="bar"><button class="main" id="buy"></button></div>
     <button class="back" data-to="s1">Change my bill</button>
   </section>
 
   <section id="s3" hidden>
-    <h1 tabindex="-1">Your bill is protected</h1>
-    <p id="done"></p>
-    <p class="soft">You don't need to file a claim or do anything else.</p>
-    <button class="main" data-end="up">Show me if the dollar goes up</button>
-    <button class="back" data-end="flat">Show me if it doesn't</button>
-  </section>
-
-  <section id="s4" hidden>
     <h1 tabindex="-1" id="endDate"></h1>
-    <div class="msg"><b id="endTitle"></b><span id="endBody"></span></div>
+    <fieldset>
+      <legend>Try a different ending</legend>
+      <div class="ends" id="ends"></div>
+    </fieldset>
+    <div class="msg" aria-live="polite"><b id="endTitle"></b><span id="endBody"></span></div>
     <dl id="sum"></dl>
-    <button class="main" id="other"></button>
+    <button class="back" data-to="s2">Back to my price</button>
     <button class="back" data-to="s1">Start again</button>
   </section>
 </main>
@@ -135,35 +138,44 @@ function show(id) {
   scrollTo(0, 0);
   document.querySelector('#' + id + ' h1').focus();
 }
-function renderQuote() {
-  const q = quote(bill.usd, daysTo(bill.date), bill.trigger), t = naira(bill.trigger), d = pretty(bill.date);
-  $('promise').textContent = `If $1 costs more than ${t} on ${d}, you get ${naira(q.payout)}.`;
-  $('opts').replaceChildren(...TRIGGERS.map((k) => {
+/** "about 2 in 10", or finer when it is rare. */
+function odds(chance) {
+  if (chance < 0.075) return [1, 20];
+  return [Math.min(9, Math.max(1, Math.round(chance * 10))), 10];
+}
+const get = (q, rate) => (rate > bill.trigger ? q.payout : 0);
+function choose(box, items, current, onPick) {
+  box.replaceChildren(...items.map(([value, html], i) => {
     const b = document.createElement('button');
-    b.type = 'button'; b.textContent = naira(k); b.setAttribute('aria-pressed', k === bill.trigger);
-    b.onclick = () => { bill.trigger = k; renderQuote(); [...$('opts').children][TRIGGERS.indexOf(k)].focus(); };
+    b.type = 'button'; b.innerHTML = html; b.setAttribute('aria-pressed', value === current);
+    b.onclick = () => { onPick(value); box.children[i].focus(); };
     return b;
   }));
-  $('now').textContent = naira(bill.usd * RATE);
-  $('thenL').textContent = `Your bill at ${t}`;
-  $('then').textContent = naira(bill.usd * bill.trigger);
-  $('get').textContent = naira(q.payout);
-  $('limits').textContent = `If the dollar is at ${t} or below that day, you get nothing back. If it is far above, you still get ${naira(q.payout)}. We use the official rate, which can differ from the street rate.`;
-  $('buy').textContent = `Protect my bill for ${naira(q.price)}`;
 }
-function renderEnd(up) {
-  const q = quote(bill.usd, daysTo(bill.date), bill.trigger);
-  const rate = up ? bill.trigger + 20 : Math.round(RATE);
+function renderQuote() {
+  const days = daysTo(bill.date), q = quote(bill.usd, days, bill.trigger), d = pretty(bill.date);
+  const [n, of] = odds(q.chance);
+  $('promise').textContent = `Pay ${naira(q.price)}. Get ${naira(q.payout)} if $1 costs more than ${naira(bill.trigger)} on ${d}.`;
+  $('lose').textContent = `If it doesn't, you lose the ${naira(q.price)}. We estimate that happens about ${of - n} times in ${of}.`;
+  choose($('opts'), TRIGGERS.map((k) => {
+    const o = quote(bill.usd, days, k), [m, out] = odds(o.chance);
+    return [k, `<b>Above ${naira(k)}</b><span>Pay ${naira(o.price)}, get ${naira(o.payout)}</span><span>Pays about ${m} time${m === 1 ? "" : "s"} in ${out}</span>`];
+  }), bill.trigger, (k) => { bill.trigger = k; renderQuote(); });
+  $('cap').textContent = `What happens to your $${bill.usd.toLocaleString('en')} bill`;
+  $('cases').innerHTML = [bill.trigger - 10, bill.trigger + 20, 1600].map((r) =>
+    `<tr><th scope="row">${naira(r)}</th><td>${naira(bill.usd * r)}</td><td>${naira(get(q, r))}</td></tr>`).join('');
+  $('buy').textContent = `Pay ${naira(q.price)}`;
+}
+function renderEnd(rate) {
+  const q = quote(bill.usd, daysTo(bill.date), bill.trigger), paid = get(q, rate), extra = bill.usd * (rate - RATE);
   $('endDate').textContent = `It's ${pretty(bill.date)}. $1 costs ${naira(rate)}.`;
-  $('endTitle').textContent = up ? `${naira(q.payout)} received` : 'Your bill did not go up';
-  $('endBody').textContent = up ? 'The dollar went up, so we paid you.' : 'Your protection has ended. There is nothing to pay back.';
-  const rows = [['Your bill', bill.usd * rate], ['You paid us', q.price]];
-  if (up) rows.push(['We paid you', -q.payout]);
-  rows.push(['Total cost to you', bill.usd * rate + q.price - (up ? q.payout : 0)]);
-  $('sum').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v < 0 ? '−' : ''}${naira(Math.abs(v))}</dd></div>`).join('');
-  $('other').textContent = up ? "Show me if it doesn't go up" : 'Show me if it goes up';
-  $('other').onclick = () => renderEnd(!up);
-  show('s4');
+  choose($('ends'), [Math.round(RATE), bill.trigger - 10, bill.trigger + 20, 1600].map((r) => [r, naira(r)]), rate, renderEnd);
+  $('endTitle').textContent = paid ? `You get ${naira(paid)}` : 'You get nothing';
+  $('endBody').textContent = paid
+    ? (extra > paid * 1.2 ? `Your bill rose by ${naira(extra)}, so this covers part of it.` : `Your bill rose by ${naira(extra)}.`)
+    : `$1 is not above ${naira(bill.trigger)}, so your ${naira(q.price)} is gone.`;
+  $('sum').innerHTML = [['Your bill', bill.usd * rate], ['You paid us', q.price], ['We paid you', -paid], ['Total cost to you', bill.usd * rate + q.price - paid],
+    ['Without this', bill.usd * rate]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v < 0 ? '−' : ''}${naira(Math.abs(v))}</dd></div>`).join('');
 }
 $('bill').onsubmit = (e) => {
   e.preventDefault();
@@ -177,13 +189,8 @@ $('bill').onsubmit = (e) => {
   Object.assign(bill, { usd, date: $('date').value, trigger: 1450 });
   renderQuote(); show('s2');
 };
-$('buy').onclick = () => {
-  const q = quote(bill.usd, daysTo(bill.date), bill.trigger);
-  $('done').textContent = `If $1 costs more than ${naira(bill.trigger)} on ${pretty(bill.date)}, ${naira(q.payout)} arrives in your account that day.`;
-  show('s3');
-};
+$('buy').onclick = () => { renderEnd(bill.trigger + 20); show('s3'); };
 for (const b of document.querySelectorAll('[data-to]')) b.onclick = () => show(b.dataset.to);
-for (const b of document.querySelectorAll('[data-end]')) b.onclick = () => renderEnd(b.dataset.end === 'up');
 $('date').min = iso(plus(MIN_DAYS)); $('date').max = iso(plus(MAX_DAYS));
 </script>
 </body>
