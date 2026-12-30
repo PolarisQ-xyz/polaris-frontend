@@ -16,9 +16,17 @@ import { useNow } from '@/lib/use-now';
 import type { TradeCall, TradeResult, useTrade } from '@/lib/use-trade';
 import { useWallet } from '@/lib/wallet-provider';
 
+interface Order {
+  mode: 'buy' | 'sell';
+  side: Side;
+  amount: string;
+  quote: Extract<Quote, { ok: true }>;
+  collectFirst?: { call: TradeCall; payout: bigint };
+}
+
 const PHASE_LABEL = {
   preparing: 'Preparing…',
-  signing: 'Confirm with Face ID / Touch ID…',
+  signing: 'Confirm on your device…',
   submitting: 'Sending to the network…',
   refreshing: 'Updating…',
 } as const;
@@ -39,7 +47,7 @@ export function TradeForm({
   alwaysConfirm = false,
   collectFirst,
   market,
-  initialSide = 'Yes',
+  initialSide,
   initialMode = 'buy',
   onTouched,
   onDone,
@@ -72,20 +80,29 @@ export function TradeForm({
   const messageId = useId();
 
   const [chosenMode, setMode] = useState<'buy' | 'sell'>(initialMode);
-  const [side, setSide] = useState<Side>(() =>
-    initialMode === 'sell' && position ? (position.yes > 0n ? 'Yes' : 'No') : initialSide,
-  );
-  const [amount, setAmount] = useState(initialMode === 'sell' ? '' : '10');
-  const [reviewing, setReviewing] = useState(false);
+  const heldOn = (s: Side) => (position ? (s === 'Yes' ? position.yes : position.no) : 0n);
+  /** As much of a side as can be sold in one go, ready for the amount field. */
+  const allOf = (s: Side) => stroopsToXlmExact(maxSellable(s, heldOn(s), poolYes, poolNo, feeBps));
+  const sellableSide: Side = heldOn('Yes') > 0n ? 'Yes' : 'No';
+  /** Null until they pick: nobody should bet on a side we chose for them. */
+  const [picked, setSide] = useState<Side | null>(initialMode === 'sell' ? sellableSide : (initialSide ?? null));
+  const side = picked ?? 'Yes';
+  const [amount, setAmount] = useState(() => (initialMode === 'sell' ? allOf(sellableSide) : '10'));
+  /**
+   * The order on the review step, fixed when the user gets there. Exactly this
+   * is sent: prices, positions and winnings keep loading behind it, and none
+   * of them may change what someone is about to confirm.
+   */
+  const [order, setOrder] = useState<Order | null>(null);
   /** The user signed in as part of this trade, so they need telling that nothing has been placed yet. */
   const [cameFromSignIn, setCameFromSignIn] = useState(false);
 
   const collect = collectFirst?.payout ?? 0n;
-  // Prefill with the winnings exactly once, so it doesn't fight the user's own edits.
-  const prefilled = useRef(false);
+  // Prefill with the winnings, but never over something the user has done.
+  const touched = useRef(false);
   useEffect(() => {
-    if (collect > 0n && !prefilled.current) {
-      prefilled.current = true;
+    if (collect > 0n && !touched.current) {
+      touched.current = true;
       setAmount(stroopsToXlmExact(collect));
     }
   }, [collect]);
@@ -98,21 +115,22 @@ export function TradeForm({
   });
 
   const canSell = !!wallet && !!position && (position.yes > 0n || position.no > 0n);
-  /** What was sent. Shown until it's done, because the live quote and position move as soon as the trade lands. */
-  const [sent, setSent] = useState<{ quote: Quote; mode: 'buy' | 'sell' } | null>(null);
-  const mode = sent?.mode ?? (canSell ? chosenMode : 'buy');
-  const held = position ? (side === 'Yes' ? position.yes : position.no) : 0n;
-  const balance = wallet && balanceData ? BigInt(balanceData.balanceStroops) + collect : null;
-  const quote = quoteTrade({ mode, side, amount, poolYes, poolNo, feeBps, balance, held });
+  const mode = canSell ? chosenMode : 'buy';
+  const held = heldOn(side);
+  const funds = wallet && balanceData ? BigInt(balanceData.balanceStroops) : null;
+  const balance = funds === null ? null : funds + collect;
+  const priced = quoteTrade({ mode, side, amount, poolYes, poolNo, feeBps, balance, held });
+  const quote: Quote = priced.ok && !picked ? { ok: false, message: 'Pick a side to see what you could win or lose.', pristine: true } : priced;
   const busy = phase !== null;
   /** How a side is named in a sentence. */
   const name = (s: Side) => (market ? sideText(market.strikePriceCents, s) : s.toUpperCase());
   const closes = market ? closingTime(market.expiry, now) : '';
   /** What `quote.receive` counts when buying. */
-  const unit = market ? 'XLM' : `${name(side)} shares`;
+  const unitOf = (s: Side) => (market ? 'XLM' : `${name(s)} shares`);
 
   function edit(change: () => void) {
     clearResult();
+    touched.current = true;
     onTouched?.();
     change();
   }
@@ -122,37 +140,43 @@ export function TradeForm({
       setMode(next);
       if (next === 'buy') return setAmount('10');
       // Open on a side they can actually sell.
-      const nextSide = held > 0n ? side : position!.yes > 0n ? 'Yes' : 'No';
+      const nextSide = held > 0n ? side : sellableSide;
       setSide(nextSide);
-      setAmount('');
+      setAmount(allOf(nextSide));
     });
   }
 
   function pickSide(next: Side) {
     edit(() => {
       setSide(next);
-      if (mode === 'sell') setAmount('');
+      if (mode === 'sell') setAmount(allOf(next));
     });
   }
 
+  /** The order as it would be priced now: whether it still can be sent, never what is sent. */
+  const live =
+    order &&
+    quoteTrade({
+      ...order,
+      poolYes,
+      poolNo,
+      feeBps,
+      balance: funds === null ? null : funds + (order.collectFirst?.payout ?? 0n),
+      held: heldOn(order.side),
+    });
+  const moved = !!order && !!live?.ok && live.receive < order.quote.atLeast;
+
   async function submit() {
-    if (!quote.ok || !wallet) return;
+    if (!order || !live?.ok || moved || !wallet) return;
+    const { quote: agreed } = order;
     const text =
-      mode === 'buy'
+      order.mode === 'buy'
         ? market
           ? 'Bet placed.'
-          : `Bought about ${stroopsToXlm(quote.receive)} ${name(side)} shares.`
-        : `Sold. About ${stroopsToXlm(quote.receive)} XLM is back in your balance.`;
-    setSent({ quote, mode });
-    const ok = await run(
-      wallet,
-      { contractId, fn: mode, args: quote.args },
-      text,
-      mode === 'buy' && collect > 0n ? collectFirst!.call : undefined,
-    );
-    setSent(null);
-    setReviewing(false);
-    setCameFromSignIn(false);
+          : `Bought about ${stroopsToXlm(agreed.receive)} ${name(order.side)} shares.`
+        : `Sold. About ${stroopsToXlm(agreed.receive)} XLM is back in your balance.`;
+    const ok = await run(wallet, { contractId, fn: order.mode, args: agreed.args }, text, order.collectFirst?.call);
+    leaveReview();
     if (ok) {
       setMode('buy');
       setAmount('10');
@@ -160,9 +184,14 @@ export function TradeForm({
     }
   }
 
+  function leaveReview() {
+    setOrder(null);
+    setCameFromSignIn(false);
+  }
+
   /** Moves keyboard and screen-reader users along with the step, instead of dropping them at the top of the page. */
   const step = useRef<HTMLDivElement>(null);
-  const stepName = !reviewing ? 'edit' : wallet ? 'review' : 'sign-in';
+  const stepName = !order ? 'edit' : wallet ? 'review' : 'sign-in';
   const lastStep = useRef(stepName);
   useEffect(() => {
     if (lastStep.current !== stepName) step.current?.focus();
@@ -174,22 +203,23 @@ export function TradeForm({
     </div>
   );
 
-  if (reviewing && !wallet) {
+  if (order && !wallet) {
     return framed(
       <div className="space-y-4">
         <div>
-          <p className="text-lg font-semibold">Sign in to place this</p>
-          <p className="mt-1 text-[var(--muted)]">It&rsquo;s free. You&rsquo;ll check everything once more before anything is placed.</p>
+          <p className="text-lg font-semibold">Create an account to place this</p>
+          <p className="mt-1 text-[var(--muted)]">{stroopsToXlmExact(order.quote.amount)} XLM on {name(order.side)}. We give you free test XLM. Nothing is placed until you confirm.</p>
         </div>
         <AuthControls />
-        {!connecting && <BackButton onClick={() => setReviewing(false)} />}
+        {!connecting && <BackButton onClick={leaveReview} />}
       </div>,
     );
   }
 
-  if (reviewing && wallet) {
-    const shown = sent?.quote ?? quote;
-    const paid = shown.ok ? stroopsToXlmExact(shown.amount) : amount;
+  if (order && wallet) {
+    const { quote: agreed, collectFirst: first } = order;
+    const paid = stroopsToXlmExact(agreed.amount);
+    const called = name(order.side);
     return framed(
       <div className="space-y-4">
         <div role="status">
@@ -199,43 +229,52 @@ export function TradeForm({
           {cameFromSignIn && !busy && <p className="mt-1 text-[var(--muted)]">Nothing has been placed yet.</p>}
         </div>
         <dl className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
-          {mode === 'buy' ? (
+          {order.mode === 'buy' ? (
             <>
+              {first && <Row label="First">We collect your {stroopsToXlm(first.payout)} XLM from last round</Row>}
               <Row label="You pay">{paid} XLM</Row>
-              {shown.ok && (
-                <Row label={market ? `If XLM is ${name(side)} at ${closes}` : 'You get'}>
-                  {market && 'You get '}about {stroopsToXlm(shown.receive)} {unit}
-                  <Floor>never less than {stroopsToXlm(shown.atLeast)}</Floor>
-                </Row>
-              )}
+              <Row label={market ? `If XLM is ${called} at ${closes}` : 'You get'}>
+                {market && 'You get '}about {stroopsToXlm(agreed.receive)} {unitOf(order.side)}
+                {market && (
+                  <Floor>
+                    your {paid} plus {stroopsToXlm(agreed.receive - agreed.amount)}
+                  </Floor>
+                )}
+                <Floor>never less than {stroopsToXlm(agreed.atLeast)}</Floor>
+              </Row>
               {market && <Row label="If it isn't">You lose your {paid} XLM</Row>}
             </>
           ) : (
             <>
-              {shown.ok && (
-                <Row label="You get now">
-                  about {stroopsToXlm(shown.receive)} XLM
-                  <Floor>never less than {stroopsToXlm(shown.atLeast)}</Floor>
-                </Row>
-              )}
+              <Row label="You get now">
+                about {stroopsToXlm(agreed.receive)} XLM
+                <Floor>never less than {stroopsToXlm(agreed.atLeast)}</Floor>
+              </Row>
               <Row label="You give up">
-                {paid} {market ? `XLM if it's ${name(side)}` : name(side)}
+                {paid} {market ? `XLM if it's ${called}` : called}
               </Row>
             </>
           )}
         </dl>
-        {!shown.ok && <QuoteProblem quote={shown} id={messageId} address={wallet.address} />}
-        <ConfirmButton guarded={alwaysConfirm} disabled={!quote.ok || busy} onClick={() => void submit()}>
-          {phase ? PHASE_LABEL[phase] : mode === 'buy' ? `Confirm and pay ${paid} XLM` : 'Confirm sale'}
-        </ConfirmButton>
-        {!busy && (
-          <BackButton
-            onClick={() => {
-              setReviewing(false);
-              setCameFromSignIn(false);
-            }}
-          />
+        {!busy && live && !live.ok && <QuoteProblem quote={live} id={messageId} address={wallet.address} />}
+        {!busy && moved && live?.ok && (
+          <div role="alert" className="space-y-3 rounded-xl bg-[var(--warn-soft)] px-4 py-3">
+            <p>The price moved. This now returns about {stroopsToXlm(live.receive)} {order.mode === 'buy' ? unitOf(order.side) : 'XLM'}.</p>
+            <Button type="button" variant="outline" className="w-full" onClick={() => setOrder({ ...order, quote: live })}>
+              Use the new numbers
+            </Button>
+          </div>
         )}
+        <ConfirmButton
+          // New numbers are a new thing to agree to, so the guard starts over.
+          key={agreed.args.min_shares_out ?? agreed.args.min_collateral_out}
+          guarded={alwaysConfirm}
+          disabled={!live?.ok || moved || busy}
+          onClick={() => void submit()}
+        >
+          {phase ? PHASE_LABEL[phase] : order.mode === 'buy' ? `Confirm and pay ${paid} XLM` : 'Confirm sale'}
+        </ConfirmButton>
+        {!busy && <BackButton onClick={leaveReview} />}
       </div>,
     );
   }
@@ -244,7 +283,7 @@ export function TradeForm({
 
   return framed(
     <form
-      className="space-y-4"
+      className="space-y-3 sm:space-y-4"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -252,7 +291,8 @@ export function TradeForm({
         clearResult();
         onTouched?.();
         setCameFromSignIn(!wallet);
-        setReviewing(true);
+        touched.current = true;
+        setOrder({ mode, side, amount, quote, collectFirst: mode === 'buy' && collect > 0n ? collectFirst : undefined });
       }}
     >
       {/* With somewhere to go back to, buying or selling was already chosen there. */}
@@ -277,23 +317,23 @@ export function TradeForm({
       )}
 
       {/* Below on the left and above on the right, like the line drawn over them. */}
-      <div role="group" aria-label={market ? 'Your call' : 'Side'} className="grid auto-cols-fr grid-flow-col gap-2">
+      <div role="group" aria-label={market ? 'Your call' : 'Side'} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-2">
         {(market ? (['No', 'Yes'] as const) : (['Yes', 'No'] as const)).map((s) => {
-          const own = position ? (s === 'Yes' ? position.yes : position.no) : 0n;
+          const own = heldOn(s);
           if (mode === 'sell' && own === 0n) return null;
           const q = mode === 'buy' ? quoteTrade({ mode, side: s, amount, poolYes, poolNo, feeBps, balance: null, held: 0n }) : null;
           return (
             <button
               key={s}
               type="button"
-              aria-pressed={side === s}
+              aria-pressed={picked === s}
               disabled={busy}
               onClick={() => pickSide(s)}
-              className={cn(CHOICE, side === s ? CHOICE_ON : CHOICE_OFF)}
+              className={cn(CHOICE, picked === s ? CHOICE_ON : CHOICE_OFF)}
             >
               <span className="block font-semibold first-letter:uppercase">{name(s)}</span>
               <span className="mt-0.5 block text-sm text-[var(--muted)]">
-                {mode === 'sell' ? `You hold ${stroopsToXlm(own)}` : q?.ok ? `Pays ${stroopsToXlm(q.receive)}` : '\u00a0'}
+                {mode === 'sell' ? `You hold ${stroopsToXlm(own)}` : q?.ok ? (market ? <Turns from={q.amount} to={q.receive} /> : `${stroopsToXlm(q.receive)} shares`) : '\u00a0'}
               </span>
             </button>
           );
@@ -320,7 +360,7 @@ export function TradeForm({
         </div>
         <Input
           id={inputId}
-          className="mt-1.5 h-14 text-xl font-semibold tabular-nums"
+          className="mt-1.5 h-12 text-xl font-semibold sm:text-xl tabular-nums"
           value={amount}
           disabled={busy}
           onChange={(e) => edit(() => setAmount(e.target.value))}
@@ -358,7 +398,8 @@ export function TradeForm({
             </>
           ) : market ? (
             <>
-              If XLM is {name(side)} at {closes}, you get about <b>{stroopsToXlm(quote.receive)} XLM</b>. If not, you{' '}
+              If XLM is {name(side)} at {closes}, you get about <b>{stroopsToXlm(quote.receive)} XLM</b> back: your{' '}
+              {stroopsToXlmExact(quote.amount)} plus {stroopsToXlm(quote.receive - quote.amount)}. If not, you{' '}
               <b>lose your {stroopsToXlmExact(quote.amount)} XLM</b>.
             </>
           ) : (
@@ -379,8 +420,12 @@ export function TradeForm({
         {phase
           ? PHASE_LABEL[phase]
           : mode === 'sell'
-            ? 'Sell'
-            : market
+            ? quote.ok
+              ? `Sell for about ${stroopsToXlm(quote.receive)} XLM`
+              : 'Sell'
+            : !picked
+              ? 'Pick a side'
+              : market
               ? quote.ok
                 ? `Bet ${stroopsToXlmExact(quote.amount)} XLM`
                 : 'Bet'
@@ -399,6 +444,20 @@ export function TradeForm({
 const CHOICE = 'min-h-16 rounded-xl border px-3 py-2.5 text-left tabular-nums transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';
 const CHOICE_ON = 'border-[var(--accent-ink)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent-ink)]';
 const CHOICE_OFF = 'border-[var(--line)] hover:bg-[var(--surface-2)]';
+
+/** "10 → 19.00": the stake is part of what comes back, so both are shown. */
+export function Turns({ from, to }: { from: bigint; to: bigint }) {
+  return (
+    <>
+      <span className="sr-only">
+        {stroopsToXlmExact(from)} XLM becomes {stroopsToXlm(to)}
+      </span>
+      <span aria-hidden>
+        {stroopsToXlmExact(from)} → {stroopsToXlm(to)}
+      </span>
+    </>
+  );
+}
 
 function Floor({ children }: { children: React.ReactNode }) {
   return <span className="block text-sm font-normal text-[var(--muted)]">{children}</span>;

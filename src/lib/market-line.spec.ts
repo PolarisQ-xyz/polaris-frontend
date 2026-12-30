@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closingTime, distanceFromLine, sideText, winningLine, winningSide } from './market-line';
+import { closingTime, distanceFromLine, showUsd, sideText, winningLine, winningSide } from './market-line';
 
 describe('winningLine', () => {
   it('is half a cent under the stored price, because the contract rounds halves up', () => {
@@ -34,4 +34,11 @@ describe('closingTime', () => {
     expect(closingTime(at(30, 0, 5) / 1000, at(29, 23, 59))).toMatch(/^(12|0):05\u00a0am tomorrow$/);
     expect(closingTime(at(31, 9, 0) / 1000, at(29, 20, 0))).toBe('9:00\u00a0am on 31 Dec');
   });
+});
+
+it('never shows a price just under the line as if it were on it', () => {
+  expect(winningSide('11', '0.1049999999')).toBe('No');
+  expect(showUsd('0.1049999999')).toBe('0.1049');
+  expect(showUsd('0.105')).toBe('0.105');
+  expect(showUsd('0.11')).toBe('0.11');
 });

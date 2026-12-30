@@ -22,6 +22,11 @@ export function winningSide(strikePriceCents: string, usd: string): Side {
   return Number(usd) >= Number(winningLine(strikePriceCents).slice(1)) ? 'Yes' : 'No';
 }
 
+/** For reading, to a hundredth of a cent. Cut, not rounded, so a price under the line never reads as on it. */
+export function showUsd(usd: string): string {
+  return usd.replace(/(\.\d{4})\d+$/, '$1');
+}
+
 /** How far a price is from the line, as a fraction of it: 0.04 is 4% above. */
 export function distanceFromLine(strikePriceCents: string, usd: string): number {
   return Number(usd) / Number(winningLine(strikePriceCents).slice(1)) - 1;
