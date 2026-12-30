@@ -25,7 +25,7 @@ function Round({ market, now }: { market: WatchedMarket; now: number }) {
   const result = market.status === 'cancelled' ? 'Cancelled' : !settled || data?.status === 'Open' ? 'Waiting for the result' : state?.status === 'Cancelled' ? 'Cancelled' : null;
   return (
     <li>
-      <Link href={`/market/${market.contractId}`} className="flex min-h-16 items-center justify-between gap-4 py-2 hover:underline">
+      <Link href={`/market/${market.contractId}`} className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 py-2 hover:underline">
         <span className="text-[var(--muted)]">{closingTime(market.expiry, now)}</span>
         <span className="text-right">
           {result ??

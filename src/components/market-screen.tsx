@@ -43,7 +43,7 @@ export function MarketScreen({ id, rolloverFrom, side }: { id: string; rolloverF
       <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
         {open ? `Will XLM be ${line} at ${closes}?` : `Was XLM ${line} at ${closes}?`}
       </h1>
-      <p className="mb-5 mt-2 text-[var(--muted)]">{open ? `Closes in ${formatCountdown(market.expiry, now)}` : 'Closed'}</p>
+      <p className="mb-4 mt-2 text-[var(--muted)]">{open ? `Closes in ${formatCountdown(market.expiry, now)}` : 'Closed'}</p>
       <TradeCard key={id} marketId={id} rolloverFromMarketId={rolloverFrom} initialSide={side} />
       <Details market={market} open={open} />
     </div>
@@ -64,7 +64,7 @@ function Details({ market, open }: { market: WatchedMarket; open: boolean }) {
       </summary>
       <div className="space-y-3 pb-2 leading-relaxed">
         <p>
-          At the close we take XLM&rsquo;s price from Reflector, a public price feed, and round it to the nearest cent.{' '}
+          We take the last XLM price published by the close on Reflector, a public price feed, and round it to the nearest cent.{' '}
           {winningLine(market.strikePriceCents)} rounds up to {centsToUsd(market.strikePriceCents)}, so it counts as above.
         </p>
         <p>

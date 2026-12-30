@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { TestnetNotice } from '@/components/testnet-notice';
+import { LiveQuestion } from '@/components/landing/live-question';
 import { LandingHeader } from '@/components/landing/landing-header';
-import { Hero } from '@/components/landing/hero';
-import { HowItWorks } from '@/components/landing/how-it-works';
 import { Faq } from '@/components/landing/faq';
 import { SiteFooter } from '@/components/site-footer';
 
@@ -22,8 +21,9 @@ export default function LandingPage() {
       <TestnetNotice />
       <LandingHeader />
       <main id="main" tabIndex={-1} className="outline-none">
-        <Hero />
-        <HowItWorks />
+        <section className="mx-auto max-w-3xl px-4 pb-16 pt-8 sm:pb-24 sm:pt-20">
+          <LiveQuestion />
+        </section>
         <Faq />
       </main>
       <SiteFooter />

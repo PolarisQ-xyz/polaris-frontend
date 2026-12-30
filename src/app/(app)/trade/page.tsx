@@ -7,7 +7,7 @@ import { MarketScreen, MarketSkeleton } from '@/components/market-screen';
 import { PastRounds } from '@/components/past-rounds';
 import { ErrorState } from '@/components/ui/feedback';
 import { api } from '@/lib/api';
-import { closingTime, sideText } from '@/lib/market-line';
+import { closingTime, showUsd, sideText } from '@/lib/market-line';
 import { isTradable, rankMarkets } from '@/lib/rank-markets';
 import { useNow } from '@/lib/use-now';
 import { useSpotPrice } from '@/lib/use-spot-price';
@@ -52,9 +52,9 @@ export default function HomePage() {
         <MarketScreen id={shownId} />
       ) : (
         <div>
-          <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">Nothing to call right now</h1>
+          <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">No question open right now</h1>
           <p className="mt-2 text-lg text-[var(--muted)]">
-            {spot && `XLM is $${spot} now. `}The next question appears here as soon as it opens.
+            {spot && `XLM is $${showUsd(spot)} now. `}The next question appears here as soon as it opens.
           </p>
         </div>
       )}

@@ -44,7 +44,7 @@ export function ResultReveal({
       ? `You get back ${stroopsToXlm(payout)} XLM`
       : tone === 'won'
         ? `You get ${stroopsToXlm(payout)} XLM`
-        : null;
+        : 'This bet pays nothing.';
 
   return (
     <div

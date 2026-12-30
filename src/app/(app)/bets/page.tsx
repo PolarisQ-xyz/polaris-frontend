@@ -42,7 +42,7 @@ function PositionRow({ row, market: listed }: { row: PortfolioRow; market?: Watc
   return (
     <Link href={`/${isMarket ? 'market' : 'perpetual'}/${row.contractId}`} className="block">
       <Card className="transition-shadow hover:shadow-md">
-        <CardBody className="flex items-center justify-between gap-3">
+        <CardBody className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="font-semibold">{title}</div>
             <div className="mt-1 text-sm text-[var(--muted)]">
@@ -130,7 +130,7 @@ export default function PortfolioPage() {
           <EmptyState title="No bets yet">
             <p>When you place a bet, it shows up here with its current value.</p>
             <Link href="/trade" className={buttonVariants({ className: 'mt-5' })}>
-              Make your first call
+              Place your first bet
             </Link>
           </EmptyState>
         )}

@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { shortAddress, stroopsToXlm } from '@/lib/format';
 
 const STEP_LABEL = {
-  passkey: 'Confirm with Face ID / Touch ID…',
+  passkey: 'Confirm on your device…',
   finding: 'Finding your account…',
   deploying: 'Setting up your account…',
 } as const;
@@ -171,7 +171,7 @@ export function AuthControls({ hideError = false }: { hideError?: boolean }) {
       <Button variant="outline" onClick={() => void signIn()}>
         Sign in
       </Button>
-      <p className="text-center text-sm text-[var(--muted)]">Uses Face ID or Touch ID. No password.</p>
+      <p className="text-center text-sm text-[var(--muted)]">Uses your fingerprint, face or screen lock. No password.</p>
       {setupUnfinished && (
         <button type="button" onClick={startOver} className={LINK}>
           Not yours? Start over

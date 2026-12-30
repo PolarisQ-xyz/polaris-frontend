@@ -25,11 +25,11 @@ function AppFrame({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen flex-col">
       <TestnetNotice />
       <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg)]">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-1.5">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-3 px-4 py-1.5">
           <Link href="/trade" className="inline-flex min-h-11 items-center">
             <Logo />
           </Link>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4">
             <Link
               href="/bets"
               aria-current={onBets ? 'page' : undefined}
@@ -46,7 +46,7 @@ function AppFrame({ children }: { children: React.ReactNode }) {
           </div>
         )}
       </header>
-      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6 sm:py-10">{children}</main>
+      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-5 sm:py-10">{children}</main>
       <SiteFooter />
     </div>
   );
