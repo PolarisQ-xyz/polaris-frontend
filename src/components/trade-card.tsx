@@ -141,7 +141,8 @@ export function TradeCard({
       <TradeForm
         key={form === 'sell' ? 'sell' : 'buy'}
         market={market}
-        initialSide={initialSide}
+        // Adding to a bet means the side already held.
+        initialSide={holds && !(pos.yes > 0n && pos.no > 0n) ? (pos.yes > 0n ? 'Yes' : 'No') : initialSide}
         initialMode={form ?? 'buy'}
         onTouched={() => setForm((f) => f ?? 'buy')}
         onDone={() => setForm(null)}

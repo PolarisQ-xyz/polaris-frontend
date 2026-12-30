@@ -50,8 +50,8 @@ export default function PerpetualDetailPage({ params }: { params: Promise<{ id: 
       );
     }
     return (
-      <Loading label="Loading market" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Skeleton className="h-40 lg:col-span-2" />
+      <Loading label="Loading market" className="grid grid-cols-1 gap-6">
+        <Skeleton className="h-40" />
         <Skeleton className="h-64" />
       </Loading>
     );
@@ -61,8 +61,8 @@ export default function PerpetualDetailPage({ params }: { params: Promise<{ id: 
   const hasCheckpoint = !!state && state.lastPriceAt !== '0';
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
-      <div className="lg:col-span-2">
+    <div className="grid grid-cols-1 gap-6">
+      <div>
         <div className="mb-4 flex items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">XLM/USD</span>
           <Badge tone={isOpen ? 'accent' : 'neutral'}>{statusLabel(perpetual.status)}</Badge>
@@ -82,11 +82,11 @@ export default function PerpetualDetailPage({ params }: { params: Promise<{ id: 
       </div>
 
       {/* Second in the source so phones show it right after the question and odds, ahead of the details. */}
-      <div className="lg:col-start-3 lg:row-span-2 lg:row-start-1">
+      <div>
         <PerpetualTradeCard perpetualId={id} />
       </div>
 
-      <Card className="self-start lg:col-span-2">
+      <Card className="self-start">
         <CardBody className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
           <div>
             <div className="text-[var(--muted)]">Status</div>

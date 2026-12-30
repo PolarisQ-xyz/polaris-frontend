@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { api, type WatchedMarket } from '@/lib/api';
-import { centsToUsd } from '@/lib/format';
+import { centsToUsd, RESOLUTION_POLL_MS } from '@/lib/format';
 import { closingTime, sideText } from '@/lib/market-line';
 
 const FIRST = 3;
@@ -13,14 +13,16 @@ const MORE = 10;
 
 function Round({ market, now }: { market: WatchedMarket; now: number }) {
   const settled = market.status === 'settled';
-  const { data: state } = useQuery({
+  const { data } = useQuery({
     queryKey: ['state', market.contractId],
     queryFn: () => api.getMarketState(market.contractId),
     enabled: settled,
-    // A result never changes.
-    staleTime: Infinity,
+    // A result never changes, but an entry cached while the market was open isn't one.
+    staleTime: (query) => (query.state.data && query.state.data.status !== 'Open' ? Infinity : 0),
+    refetchInterval: (query) => (query.state.data?.status === 'Open' ? RESOLUTION_POLL_MS : false),
   });
-  const result = market.status === 'cancelled' ? 'Cancelled' : !settled ? 'Waiting for the result' : null;
+  const state = data?.status === 'Open' ? undefined : data;
+  const result = market.status === 'cancelled' ? 'Cancelled' : !settled || data?.status === 'Open' ? 'Waiting for the result' : state?.status === 'Cancelled' ? 'Cancelled' : null;
   return (
     <li>
       <Link href={`/market/${market.contractId}`} className="flex min-h-16 items-center justify-between gap-4 py-2 hover:underline">

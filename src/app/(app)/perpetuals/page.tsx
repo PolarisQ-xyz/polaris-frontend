@@ -69,7 +69,7 @@ export default function AllPerpetualsPage() {
         />
       )}
       {!sorted && !error && (
-        <Loading label="Loading perpetuals" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Loading label="Loading perpetuals" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Skeleton className="h-36" />
           <Skeleton className="h-36" />
         </Loading>
@@ -77,7 +77,7 @@ export default function AllPerpetualsPage() {
       {sorted?.length === 0 && (
         <EmptyState title="No perpetuals yet">The first one will show up here as soon as it opens.</EmptyState>
       )}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {sorted?.map((p) => (
           <PerpetualCard key={p.contractId} perpetual={p} />
         ))}

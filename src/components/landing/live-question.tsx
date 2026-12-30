@@ -5,6 +5,7 @@ import { PriceLine } from '@/components/price-line';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardBody } from '@/components/ui/card';
 import { MarketSkeleton } from '@/components/market-screen';
+import { ErrorState } from '@/components/ui/feedback';
 import { formatCountdown } from '@/lib/format';
 import { closingTime, sideText } from '@/lib/market-line';
 import { useNow } from '@/lib/use-now';
@@ -19,11 +20,21 @@ const CHOICE =
  * betting itself stays in the app, which refuses to run inside other sites.
  */
 export function LiveQuestion() {
-  const { data: market, isPending } = useFeaturedMarket();
+  const { data: market, isPending, isError, isFetching, refetch } = useFeaturedMarket();
   const now = useNow();
   const spot = useSpotPrice(now);
 
   if (isPending) return <MarketSkeleton />;
+  if (isError && !market) {
+    return (
+      <ErrorState
+        title="Couldn't load today's question"
+        detail="The market service isn't answering. Your connection may be down, or ours."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  }
   if (!market) {
     return (
       <Card>

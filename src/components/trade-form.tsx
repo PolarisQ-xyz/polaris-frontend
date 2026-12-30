@@ -98,7 +98,9 @@ export function TradeForm({
   });
 
   const canSell = !!wallet && !!position && (position.yes > 0n || position.no > 0n);
-  const mode = canSell ? chosenMode : 'buy';
+  /** What was sent. Shown until it's done, because the live quote and position move as soon as the trade lands. */
+  const [sent, setSent] = useState<{ quote: Quote; mode: 'buy' | 'sell' } | null>(null);
+  const mode = sent?.mode ?? (canSell ? chosenMode : 'buy');
   const held = position ? (side === 'Yes' ? position.yes : position.no) : 0n;
   const balance = wallet && balanceData ? BigInt(balanceData.balanceStroops) + collect : null;
   const quote = quoteTrade({ mode, side, amount, poolYes, poolNo, feeBps, balance, held });
@@ -133,9 +135,6 @@ export function TradeForm({
     });
   }
 
-  /** What was sent. Shown until it's done, because the live quote moves as soon as the trade lands. */
-  const [sent, setSent] = useState<Quote | null>(null);
-
   async function submit() {
     if (!quote.ok || !wallet) return;
     const text =
@@ -144,7 +143,7 @@ export function TradeForm({
           ? 'Bet placed.'
           : `Bought about ${stroopsToXlm(quote.receive)} ${name(side)} shares.`
         : `Sold. About ${stroopsToXlm(quote.receive)} XLM is back in your balance.`;
-    setSent(quote);
+    setSent({ quote, mode });
     const ok = await run(
       wallet,
       { contractId, fn: mode, args: quote.args },
@@ -189,7 +188,7 @@ export function TradeForm({
   }
 
   if (reviewing && wallet) {
-    const shown = sent ?? quote;
+    const shown = sent?.quote ?? quote;
     const paid = shown.ok ? stroopsToXlmExact(shown.amount) : amount;
     return framed(
       <div className="space-y-4">
