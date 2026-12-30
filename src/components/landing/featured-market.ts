@@ -4,14 +4,6 @@ import { rankMarkets } from '@/lib/rank-markets';
 /** Soroban contract address. Checked because the id goes into an iframe URL. */
 const CONTRACT_ID = /^C[A-Z2-7]{55}$/;
 
-export interface FeaturedMarket {
-  contractId: string;
-  strikePriceCents: string;
-  expiry: number;
-  /** Null when the odds could not be read; the market itself is still open. */
-  odds: { yesBps: number; noBps: number } | null;
-}
-
 /**
  * The market to show on the landing page: the open one that closes soonest.
  * The API can still report a market as `watching` for a short time after it
@@ -32,26 +24,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-/**
- * Resolves to null when nothing is open. Rejects when the market list is
- * unreachable. A failure to read the odds alone is not fatal.
- */
+/** Resolves to null when nothing is open. Rejects when the market list is unreachable. */
 export async function loadFeaturedMarket(
-  source: {
-    listMarkets: () => Promise<WatchedMarket[]>;
-    getPrice: (id: string) => Promise<{ yesBps: number; noBps: number }>;
-  },
+  listMarkets: () => Promise<WatchedMarket[]>,
   timeoutMs = 15_000,
-): Promise<FeaturedMarket | null> {
-  const markets = await withTimeout(source.listMarkets(), timeoutMs);
-  const market = pickOpenMarket(markets, Date.now());
-  if (!market) return null;
-
-  const { contractId, strikePriceCents, expiry } = market;
-  const price = await withTimeout(source.getPrice(contractId), timeoutMs).catch(() => null);
-  const odds =
-    price && Number.isFinite(price.yesBps) && Number.isFinite(price.noBps)
-      ? { yesBps: price.yesBps, noBps: price.noBps }
-      : null;
-  return { contractId, strikePriceCents, expiry, odds };
+): Promise<WatchedMarket | null> {
+  return pickOpenMarket(await withTimeout(listMarkets(), timeoutMs), Date.now());
 }

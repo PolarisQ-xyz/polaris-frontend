@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { TestnetNotice } from '@/components/testnet-notice';
-import { LandingFooter } from './landing-footer';
+import { SiteFooter } from '@/components/site-footer';
 
 /** Shared shell for the text pages: docs, terms and privacy. */
 export function Article({
@@ -28,7 +28,7 @@ export function Article({
         <p className="mb-10 text-[var(--muted)]">{intro}</p>
         <div className="space-y-9">{children}</div>
       </main>
-      <LandingFooter />
+      <SiteFooter />
     </>
   );
 }

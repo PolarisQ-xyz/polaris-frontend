@@ -2,14 +2,9 @@ import type { Metadata } from 'next';
 import { TestnetNotice } from '@/components/testnet-notice';
 import { LandingHeader } from '@/components/landing/landing-header';
 import { Hero } from '@/components/landing/hero';
-import { TrustStrip } from '@/components/landing/trust-strip';
 import { HowItWorks } from '@/components/landing/how-it-works';
-import { Features } from '@/components/landing/features';
-import { TryItLive } from '@/components/landing/try-it-live';
-import { ForBuilders } from '@/components/landing/for-builders';
 import { Faq } from '@/components/landing/faq';
-import { FinalCta } from '@/components/landing/final-cta';
-import { LandingFooter } from '@/components/landing/landing-footer';
+import { SiteFooter } from '@/components/site-footer';
 
 export const metadata: Metadata = {
   alternates: { canonical: '/' },
@@ -28,15 +23,10 @@ export default function LandingPage() {
       <LandingHeader />
       <main id="main" tabIndex={-1} className="outline-none">
         <Hero />
-        <TrustStrip />
         <HowItWorks />
-        <Features />
-        <TryItLive />
-        <ForBuilders />
         <Faq />
-        <FinalCta />
       </main>
-      <LandingFooter />
+      <SiteFooter />
     </>
   );
 }

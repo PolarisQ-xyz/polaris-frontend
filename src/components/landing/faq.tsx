@@ -1,49 +1,35 @@
-import { Reveal } from './reveal';
-
 const QUESTIONS = [
   {
     q: 'Is this real money?',
-    a: 'No. Polaris runs on the Stellar test network and uses test XLM, which is free and has no real value. You can’t deposit or cash out. Don’t send real funds to a Polaris wallet.',
+    a: 'No. Polaris runs on the Stellar test network with test XLM, which is free and worth nothing. You can’t deposit or cash out. Don’t send real funds to a Polaris account.',
   },
   {
-    q: 'Do I need to own crypto?',
-    a: 'No. When you first sign in, we create a wallet and ask the test network’s faucet to fund it. If the faucet is busy, your wallet may start empty.',
+    q: 'Can I change my mind?',
+    a: 'Yes. You can sell until the market closes, for whatever your bet is worth then. That can be less than you paid. Trading can also be paused by our admin key, which stops you selling early.',
   },
   {
-    q: 'What is the difference between passkey and email sign-in?',
-    a: 'With a passkey, only you hold the key that signs your trades. If you lose the passkey, we can’t recover the wallet. With email, our server holds the key (encrypted) and signs for you, so you are trusting us with that wallet.',
+    q: 'Who holds my account?',
+    a: 'With a passkey, only you can sign bets, and if you lose the passkey we can’t recover the account. With email, our server holds the key, encrypted, and signs for you, so you are trusting us.',
   },
   {
-    q: 'What does a trade cost?',
-    a: 'There is a trading fee, currently up to 1% and falling towards 0.2% as more XLM goes into a market. It stays in the market’s pool, and the pool goes to the Polaris treasury when the market closes. We pay the network fees. If your side loses, your shares pay nothing.',
+    q: 'What does it cost?',
+    a: 'A fee of up to 1% on each bet or sale, already included in the numbers you see. It goes to the Polaris treasury when the market ends. We pay the network fees.',
   },
   {
-    q: 'What can Polaris control?',
-    a: 'An admin key can pause buying and selling in a market, which also stops you selling early. It can lower the fee but not raise it. It can’t withdraw the XLM locked in a market. Perpetual markets have no closing date, so the admin decides when to end one, and each share then pays 0.5 test XLM.',
-  },
-  {
-    q: 'What if the price feed fails?',
-    a: 'If a market still hasn’t settled after the grace period (currently one hour), anyone can cancel it. Each share then pays 0.5 test XLM, so you may get back more or less than you paid.',
-  },
-  {
-    q: 'Has the code been audited?',
-    a: 'No. The contracts are open source, but they have not had an external security audit. This is one reason Polaris only runs on the test network.',
+    q: 'What can go wrong?',
+    a: 'If no price arrives within the grace period, currently one hour after the close, the market is cancelled and each XLM of possible payout returns 0.50, which can be more or less than you paid. The contracts have not had an external security audit, which is one reason this is test money only.',
   },
 ];
 
 export function Faq() {
   return (
-    <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 py-24 sm:px-8">
-      <Reveal>
-        <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
-          Frequently asked questions
-        </h2>
-      </Reveal>
+    <section className="mx-auto max-w-3xl px-4 py-14 sm:py-20">
+      <h2 className="text-3xl font-bold tracking-tight">Good to know</h2>
 
-      <div className="mt-12 divide-y divide-[var(--line)] border-y border-[var(--line)]">
+      <div className="mt-6 divide-y divide-[var(--line)] border-y border-[var(--line)]">
         {QUESTIONS.map((item) => (
-          <details key={item.q} className="group py-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold marker:content-none">
+          <details key={item.q} className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-lg font-semibold marker:content-none">
               {item.q}
               <svg
                 aria-hidden
@@ -53,7 +39,7 @@ export function Faq() {
                 <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d="m5 7.5 5 5 5-5" />
               </svg>
             </summary>
-            <p className="mt-3 max-w-2xl leading-relaxed text-[var(--ink-soft)]">{item.a}</p>
+            <p className="max-w-2xl pb-5 leading-relaxed text-[var(--muted)]">{item.a}</p>
           </details>
         ))}
       </div>

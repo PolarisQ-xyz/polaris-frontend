@@ -18,12 +18,14 @@ export default function DocsPage() {
       <ArticleSection title="Markets">
         <p>
           Each market asks whether XLM will be at or above a set price, in US dollars, at a set
-          time. You buy YES or NO shares with test XLM. After the close, each winning share can be
-          redeemed for 1 test XLM and losing shares pay nothing.
+          time. Betting on a side buys shares of it with test XLM: YES shares for “or more”, NO
+          shares for “below”. After the close, each winning share can be redeemed for 1 test XLM and
+          losing shares pay nothing.
         </p>
         <p>
-          The final price is rounded to the nearest cent before it is compared. In a $0.11 market, a
-          price of $0.106 rounds to $0.11, so YES wins.
+          The contract stores that price in whole cents and rounds the closing price to the nearest
+          cent before comparing them. A market stored as $0.11 is therefore won from $0.105, which is
+          the price the app shows.
         </p>
       </ArticleSection>
 
@@ -111,11 +113,19 @@ export default function DocsPage() {
         </ul>
       </ArticleSection>
 
-      <ArticleSection title="Portfolio values">
+      <ArticleSection title="My bets">
         <p>
           For an open market, the value shown is an estimate at the current odds. Selling a large
           position moves the odds, so you would get less. For a settled or cancelled market, it is
           the amount you can redeem.
+        </p>
+      </ArticleSection>
+
+      <ArticleSection title="Put a market on your site">
+        <p>
+          Open a market, then “How the result is decided”, and copy its embed code. Keep the{' '}
+          <code>allow</code> attribute, or passkeys won&rsquo;t work inside the frame. Some browsers
+          keep embedded sites separate, so visitors may need to sign in again there.
         </p>
       </ArticleSection>
 

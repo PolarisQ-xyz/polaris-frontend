@@ -8,7 +8,7 @@ import { loadFeaturedMarket } from './featured-market';
 export function useFeaturedMarket() {
   return useQuery({
     queryKey: ['landing', 'featured-market'],
-    queryFn: () => loadFeaturedMarket(api),
+    queryFn: () => loadFeaturedMarket(api.listMarkets),
     retry: 1,
     refetchInterval: 30_000,
   });
