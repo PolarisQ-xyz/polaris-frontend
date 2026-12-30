@@ -70,7 +70,6 @@ export function PerpetualTradeCard({ perpetualId, className }: { perpetualId: st
   } else if (listedOpen && state.status === 'Open') {
     body = (
       <TradeForm
-        kind="perpetual"
         contractId={perpetualId}
         poolYes={BigInt(state.poolYes)}
         poolNo={BigInt(state.poolNo)}

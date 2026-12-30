@@ -1,30 +1,31 @@
 'use client';
 
+import { useState } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorStatus } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { Card, CardBody } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
+import { PriceLine } from '@/components/price-line';
 import { ErrorState, Loading, Skeleton } from '@/components/ui/feedback';
 import { ResultReveal } from '@/components/result-reveal';
 import { TradeForm, TradeStatus } from '@/components/trade-form';
-import { stroopsToXlm, isPollableStatus, RESOLUTION_POLL_MS } from '@/lib/format';
-import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
+import { centsToUsd, stroopsToXlm, isPollableStatus, RESOLUTION_POLL_MS } from '@/lib/format';
+import { closingTime, sideText } from '@/lib/market-line';
+import { redeemableValue, type MarketStatus, type Position } from '@/lib/portfolio';
+import type { Side } from '@/lib/quote';
 import { isTradable } from '@/lib/rank-markets';
 import { useNextRound } from '@/lib/use-next-round';
 import { useNow } from '@/lib/use-now';
+import { useSpotPrice } from '@/lib/use-spot-price';
 import { useTrade } from '@/lib/use-trade';
-
-const OUTCOME_TEXT = {
-  ResolvedYes: 'This market has closed. The result was YES.',
-  ResolvedNo: 'This market has closed. The result was NO.',
-  Cancelled: 'This market was cancelled.',
-} as const;
 
 /**
  * A classic market's trade card: trade while it's open, see the result and
- * collect once it isn't. Used by the market page and the featured market on
- * `/trade`; the trading itself is `TradeForm`.
+ * collect once it isn't. Once someone holds something, what they hold comes
+ * first and the form is a tap away; the trading itself is `TradeForm`.
  *
  * Fully self-contained: fetches its own data by `marketId`, so it's a true
  * drop-in regardless of what else a given page already fetched (React Query
@@ -32,11 +33,11 @@ const OUTCOME_TEXT = {
  */
 export function TradeCard({
   marketId,
-  className,
   rolloverFromMarketId,
+  initialSide,
 }: {
   marketId: string;
-  className?: string;
+  initialSide?: Side;
   /**
    * Set when this market was reached via a resolved predecessor's "Next
    * round is live" link (see `ResultReveal`/`useNextRound`). If the wallet
@@ -50,6 +51,8 @@ export function TradeCard({
   const { wallet } = useWallet();
   const trade = useTrade('market');
   const now = useNow();
+  const spot = useSpotPrice(now);
+  const [form, setForm] = useState<'buy' | 'sell' | null>(null);
 
   const marketQuery = useQuery({
     queryKey: ['market', marketId],
@@ -73,7 +76,7 @@ export function TradeCard({
     enabled: open,
     refetchInterval: 15_000,
   });
-  const { data: position } = useQuery({
+  const { data: position, isLoading: positionLoading } = useQuery({
     queryKey: ['position', marketId, wallet?.address],
     queryFn: () => api.getPosition(marketId, wallet!.address),
     enabled: !!wallet,
@@ -114,13 +117,35 @@ export function TradeCard({
   const outcome: Exclude<MarketStatus, 'Open'> | null = state && state.status !== 'Open' ? state.status : null;
   const payout = outcome && pos ? redeemableValue(outcome, pos) : 0n;
 
+  const trading = open && !outcome;
   let body: React.ReactNode;
-  if (!market || !state || (open && !feeQuery.data)) {
-    body = <TradeFormSkeleton />;
-  } else if (open && !outcome) {
+  if (!market || !state || (open && !feeQuery.data) || (trading && positionLoading && !form)) {
+    // A closed market has no form coming, only a result.
+    body = market && !open ? <p className="text-lg">Getting the result…</p> : <TradeFormSkeleton />;
+  } else if (trading && holds && !form && !trade.phase) {
+    body = (
+      <div className="space-y-4">
+        <Holding position={pos} strikePriceCents={market.strikePriceCents} when={`at ${closingTime(market.expiry, now)}`} />
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => setForm('sell')}>
+            Sell
+          </Button>
+          <Button variant="outline" onClick={() => setForm('buy')}>
+            Bet more
+          </Button>
+        </div>
+      </div>
+    );
+  } else if (trading) {
     body = (
       <TradeForm
-        kind="market"
+        key={form === 'sell' ? 'sell' : 'buy'}
+        market={market}
+        initialSide={initialSide}
+        initialMode={form ?? 'buy'}
+        onTouched={() => setForm((f) => f ?? 'buy')}
+        onDone={() => setForm(null)}
+        onCancel={holds ? () => setForm(null) : undefined}
         contractId={marketId}
         poolYes={BigInt(state.poolYes)}
         poolNo={BigInt(state.poolNo)}
@@ -135,18 +160,18 @@ export function TradeCard({
       />
     );
   } else {
-    const nextRoundHref = nextRound ? `/market/${nextRound.contractId}?rolloverFrom=${marketId}` : undefined;
     body = (
-      <div className="space-y-3">
-        {outcome && holds ? (
-          <ResultReveal status={outcome} position={pos} nextRoundHref={nextRoundHref} />
-        ) : (
-          <p className="text-sm text-[var(--muted)]">
-            {outcome ? OUTCOME_TEXT[outcome] : 'Trading has closed. Waiting for the result, which usually takes a few minutes.'}
-          </p>
-        )}
+      <div className="space-y-4">
+        {outcome && holds && <ResultReveal status={outcome} position={pos} />}
+        <p className="text-lg leading-snug">
+          {outcome
+            ? outcomeText(outcome, market.strikePriceCents, state.finalPrice)
+            : 'Closed. Waiting for the result, which usually takes a few minutes.'}
+        </p>
+        {!outcome && holds && <Holding position={pos} strikePriceCents={market.strikePriceCents} when="at the close" />}
         {payout > 0n && (
           <Button
+            size="lg"
             className="w-full"
             disabled={trade.phase !== null}
             onClick={() =>
@@ -160,19 +185,52 @@ export function TradeCard({
             {trade.phase ? 'Collecting…' : `Collect ${stroopsToXlm(payout)} XLM`}
           </Button>
         )}
+        {nextRound && (
+          <Link
+            href={`/market/${nextRound.contractId}?rolloverFrom=${marketId}`}
+            className={buttonVariants({ variant: payout > 0n ? 'outline' : 'primary', className: 'w-full' })}
+          >
+            Next round is open
+          </Link>
+        )}
       </div>
     );
   }
 
+  const done = trade.result?.tone === 'success';
   return (
-    <Card className={className}>
+    <Card>
       <CardBody>
+        {trading && market && spot && <PriceLine strikePriceCents={market.strikePriceCents} usd={spot} />}
+        <TradeStatus result={done ? trade.result : null} className="mb-4" />
         {body}
-        {holds && <PositionLine yes={pos.yes} no={pos.no} />}
-        <TradeStatus result={trade.result} />
+        <TradeStatus result={done ? null : trade.result} className="mt-4" />
       </CardBody>
     </Card>
   );
+}
+
+/** What someone holds, as the sentence it stands for. */
+export function Holding({ position, strikePriceCents, when }: { position: Position; strikePriceCents: string; when: string }) {
+  const sides = (['Yes', 'No'] as const).filter((s) => position[s === 'Yes' ? 'yes' : 'no'] > 0n);
+  return (
+    <div>
+      <p className="text-sm font-medium text-[var(--muted)]">Your bet</p>
+      {sides.map((s) => (
+        <p key={s} className="mt-1 text-pretty text-xl leading-snug">
+          If XLM is {sideText(strikePriceCents, s)} {when}, you get{' '}
+          <b className="whitespace-nowrap">{stroopsToXlm(position[s === 'Yes' ? 'yes' : 'no'])} XLM</b>.
+        </p>
+      ))}
+      {sides.length === 1 && <p className="mt-1 text-[var(--muted)]">If not, you get nothing.</p>}
+    </div>
+  );
+}
+
+function outcomeText(outcome: Exclude<MarketStatus, 'Open'>, strikePriceCents: string, finalPrice: string): string {
+  if (outcome === 'Cancelled') return 'This market was cancelled, so each XLM of possible payout returns 0.50 XLM.';
+  const won = sideText(strikePriceCents, outcome === 'ResolvedYes' ? 'Yes' : 'No');
+  return `XLM closed at ${centsToUsd(finalPrice)}, to the nearest cent. The answer was ${won}.`;
 }
 
 export function PositionLine({ yes, no }: { yes: bigint; no: bigint }) {

@@ -6,15 +6,18 @@ import { api, errorStatus } from '@/lib/api';
 import { useWallet } from '@/lib/wallet-provider';
 import { Card, CardBody } from '@/components/ui/card';
 import { ErrorState, Loading, Skeleton } from '@/components/ui/feedback';
-import { OddsBar } from '@/components/odds-bar';
+import { Logo } from '@/components/logo';
+import { PriceLine } from '@/components/price-line';
 import { ResultReveal } from '@/components/result-reveal';
-import { PositionLine, TradeFormSkeleton } from '@/components/trade-card';
+import { Holding, TradeFormSkeleton } from '@/components/trade-card';
 import { TradeForm, TradeStatus } from '@/components/trade-form';
-import { centsToUsd, formatCountdown, isPollableStatus, RESOLUTION_POLL_MS } from '@/lib/format';
+import { formatCountdown, isPollableStatus, RESOLUTION_POLL_MS } from '@/lib/format';
+import { closingTime, sideText } from '@/lib/market-line';
 import { redeemableValue, type MarketStatus } from '@/lib/portfolio';
 import { isTradable } from '@/lib/rank-markets';
 import { useNextRound } from '@/lib/use-next-round';
 import { useNow } from '@/lib/use-now';
+import { useSpotPrice } from '@/lib/use-spot-price';
 import { useTrade } from '@/lib/use-trade';
 
 /**
@@ -31,8 +34,8 @@ import { useTrade } from '@/lib/use-trade';
  * on the main site isn't signed in here. "Sign in" with their passkey finds
  * the same wallet through the backend.
  *
- * The page around this one is untrusted: `alwaysConfirm` puts a review step
- * showing side, amount and payout in front of every trade.
+ * The page around this one is untrusted: `alwaysConfirm` makes the
+ * review step ignore taps for a moment, so it can't be clicked through.
  *
  * The embedding page's `<iframe>` tag MUST include
  * `allow="publickey-credentials-get *; publickey-credentials-create *"` or
@@ -45,6 +48,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
   const { wallet } = useWallet();
   const trade = useTrade('market');
   const now = useNow();
+  const spot = useSpotPrice(now);
 
   const marketQuery = useQuery({
     queryKey: ['market', id],
@@ -53,12 +57,6 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
   });
   const market = marketQuery.data;
   const open = !!market && isTradable(market, now);
-  const { data: price } = useQuery({
-    queryKey: ['price', id],
-    queryFn: () => api.getPrice(id),
-    refetchInterval: 15_000,
-    enabled: open,
-  });
   const stateQuery = useQuery({
     queryKey: ['state', id],
     queryFn: () => api.getMarketState(id),
@@ -124,27 +122,19 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
               rel="noopener noreferrer"
               className="flex min-h-11 items-center gap-1.5 font-semibold hover:text-[var(--accent-ink)]"
             >
-              <span
-                aria-hidden
-                className="flex h-4 w-4 items-center justify-center rounded text-[9px] text-white"
-                style={{ background: 'linear-gradient(135deg, #5b4fe0, #8b7bff)' }}
-              >
-                ◈
-              </span>
-              Polaris
+              <Logo small />
             </a>
             <span>{open ? `closes in ${formatCountdown(market.expiry, now)}` : 'closed'}</span>
           </div>
 
           <h1 className="text-sm font-semibold leading-snug">
-            Will XLM be at or above {centsToUsd(market.strikePriceCents)} when this closes?
+            Will XLM be {sideText(market.strikePriceCents, 'Yes')} at {closingTime(market.expiry, now)}?
           </h1>
-
-          {price && open && <OddsBar yesBps={price.yesBps} noBps={price.noBps} />}
+          {open && spot && <PriceLine strikePriceCents={market.strikePriceCents} usd={spot} />}
 
           {open && !outcome ? (
             <TradeForm
-              kind="market"
+              market={market}
               contractId={id}
               poolYes={BigInt(state.poolYes)}
               poolNo={BigInt(state.poolNo)}
@@ -178,7 +168,13 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
             </p>
           )}
 
-          {holds && <PositionLine yes={pos.yes} no={pos.no} />}
+          {holds && !outcome && (
+            <Holding
+              position={pos}
+              strikePriceCents={market.strikePriceCents}
+              when={open ? `at ${closingTime(market.expiry, now)}` : 'at the close'}
+            />
+          )}
           <TradeStatus result={trade.result} />
         </CardBody>
       </Card>

@@ -6,12 +6,13 @@ import { AuthControls } from '@/components/auth-controls';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { maxSellable } from '@/lib/amm';
-import { api } from '@/lib/api';
+import { api, type WatchedMarket } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { shortAddress, stroopsToXlm, stroopsToXlmExact } from '@/lib/format';
-import type { ContractKind } from '@/lib/portfolio-contracts';
+import { closingTime, sideText } from '@/lib/market-line';
 import type { Position } from '@/lib/portfolio';
-import { quoteTrade, SLIPPAGE_TOLERANCE_BPS, type Quote, type Side } from '@/lib/quote';
+import { quoteTrade, type Quote, type Side } from '@/lib/quote';
+import { useNow } from '@/lib/use-now';
 import type { TradeCall, TradeResult, useTrade } from '@/lib/use-trade';
 import { useWallet } from '@/lib/wallet-provider';
 
@@ -29,7 +30,6 @@ const PHASE_LABEL = {
  * three copies of it is how one of them ends up without the balance check.
  */
 export function TradeForm({
-  kind,
   contractId,
   poolYes,
   poolNo,
@@ -38,27 +38,44 @@ export function TradeForm({
   trade,
   alwaysConfirm = false,
   collectFirst,
+  market,
+  initialSide = 'Yes',
+  initialMode = 'buy',
+  onTouched,
+  onDone,
+  onCancel,
 }: {
-  kind: ContractKind;
   contractId: string;
   poolYes: bigint;
   poolNo: bigint;
   feeBps: number;
   position: Position | null;
   trade: ReturnType<typeof useTrade>;
-  /** Ask for a second, explicit tap even when signed in. Set where the page around this can't be trusted: any site can frame the embed. */
+  /** Ignore taps on the confirm button for a moment. Set where the page around this can't be trusted: any site can frame the embed. */
   alwaysConfirm?: boolean;
   /** Winnings from the previous round to collect and stake here. Two contract calls, so two passkey prompts. */
   collectFirst?: { call: TradeCall; payout: bigint };
+  /** What a classic market asks, so the choices can be named. A perpetual has no question, only YES and NO. */
+  market?: Pick<WatchedMarket, 'strikePriceCents' | 'expiry'>;
+  initialSide?: Side;
+  initialMode?: 'buy' | 'sell';
+  /** The user has started on a trade, so the page must not replace this form under them. */
+  onTouched?: () => void;
+  onDone?: () => void;
+  /** Leaves the form for whatever it replaced. */
+  onCancel?: () => void;
 }) {
   const { wallet, connecting } = useWallet();
   const { run, phase, result, clearResult } = trade;
+  const now = useNow();
   const inputId = useId();
   const messageId = useId();
 
-  const [chosenMode, setMode] = useState<'buy' | 'sell'>('buy');
-  const [side, setSide] = useState<Side>('Yes');
-  const [amount, setAmount] = useState('10');
+  const [chosenMode, setMode] = useState<'buy' | 'sell'>(initialMode);
+  const [side, setSide] = useState<Side>(() =>
+    initialMode === 'sell' && position ? (position.yes > 0n ? 'Yes' : 'No') : initialSide,
+  );
+  const [amount, setAmount] = useState(initialMode === 'sell' ? '' : '10');
   const [reviewing, setReviewing] = useState(false);
   /** The user signed in as part of this trade, so they need telling that nothing has been placed yet. */
   const [cameFromSignIn, setCameFromSignIn] = useState(false);
@@ -86,13 +103,15 @@ export function TradeForm({
   const balance = wallet && balanceData ? BigInt(balanceData.balanceStroops) + collect : null;
   const quote = quoteTrade({ mode, side, amount, poolYes, poolNo, feeBps, balance, held });
   const busy = phase !== null;
-  const sideName = side.toUpperCase();
-  /** What `quote.receive` counts. */
-  const unit = mode === 'buy' && kind === 'perpetual' ? `${sideName} shares` : 'XLM';
-  const verb = mode === 'buy' ? 'Buy' : 'Sell';
+  /** How a side is named in a sentence. */
+  const name = (s: Side) => (market ? sideText(market.strikePriceCents, s) : s.toUpperCase());
+  const closes = market ? closingTime(market.expiry, now) : '';
+  /** What `quote.receive` counts when buying. */
+  const unit = market ? 'XLM' : `${name(side)} shares`;
 
   function edit(change: () => void) {
     clearResult();
+    onTouched?.();
     change();
   }
 
@@ -121,9 +140,9 @@ export function TradeForm({
     if (!quote.ok || !wallet) return;
     const text =
       mode === 'buy'
-        ? kind === 'market'
-          ? `Bet placed. You get about ${stroopsToXlm(quote.receive)} XLM if ${sideName} wins.`
-          : `Bought about ${stroopsToXlm(quote.receive)} ${sideName} shares.`
+        ? market
+          ? 'Bet placed.'
+          : `Bought about ${stroopsToXlm(quote.receive)} ${name(side)} shares.`
         : `Sold. About ${stroopsToXlm(quote.receive)} XLM is back in your balance.`;
     setSent(quote);
     const ok = await run(
@@ -138,60 +157,77 @@ export function TradeForm({
     if (ok) {
       setMode('buy');
       setAmount('10');
+      onDone?.();
     }
   }
 
+  /** Moves keyboard and screen-reader users along with the step, instead of dropping them at the top of the page. */
+  const step = useRef<HTMLDivElement>(null);
+  const stepName = !reviewing ? 'edit' : wallet ? 'review' : 'sign-in';
+  const lastStep = useRef(stepName);
+  useEffect(() => {
+    if (lastStep.current !== stepName) step.current?.focus();
+    lastStep.current = stepName;
+  }, [stepName]);
+  const framed = (children: React.ReactNode) => (
+    <div ref={step} tabIndex={-1} className="outline-none">
+      {children}
+    </div>
+  );
+
   if (reviewing && !wallet) {
-    return (
-      <div className="space-y-3">
-        <p className="text-sm font-semibold">
-          {verb} {sideName} with {amount} XLM
-        </p>
-        <p className="text-sm text-[var(--muted)]">
-          First, sign in or create a free account. You&rsquo;ll review this before anything is placed.
-        </p>
-        <AuthControls variant="panel" />
+    return framed(
+      <div className="space-y-4">
+        <div>
+          <p className="text-lg font-semibold">Sign in to place this</p>
+          <p className="mt-1 text-[var(--muted)]">It&rsquo;s free. You&rsquo;ll check everything once more before anything is placed.</p>
+        </div>
+        <AuthControls />
         {!connecting && <BackButton onClick={() => setReviewing(false)} />}
-      </div>
+      </div>,
     );
   }
 
   if (reviewing && wallet) {
     const shown = sent ?? quote;
-    return (
-      <div className="space-y-3">
+    const paid = shown.ok ? stroopsToXlmExact(shown.amount) : amount;
+    return framed(
+      <div className="space-y-4">
         <div role="status">
-          <p className="text-sm font-semibold">
-            {busy ? 'Your trade:' : cameFromSignIn ? "You're signed in. Now confirm:" : 'Check and confirm:'}
+          <p className="text-lg font-semibold">
+            {busy ? 'Sending it now' : cameFromSignIn ? "You're signed in. Now check it" : 'Check it'}
           </p>
-          {cameFromSignIn && !busy && <p className="text-xs text-[var(--muted)]">Nothing has been placed yet.</p>}
+          {cameFromSignIn && !busy && <p className="mt-1 text-[var(--muted)]">Nothing has been placed yet.</p>}
         </div>
-        <dl className="space-y-1.5 rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm">
-          <Row label={mode === 'buy' ? 'Buying' : 'Selling'}>
-            <span className={side === 'Yes' ? 'text-[var(--yes)]' : 'text-[var(--no)]'}>{sideName}</span>
-          </Row>
-          <Row label={mode === 'buy' ? 'You pay' : 'Shares'}>
-            {shown.ok ? stroopsToXlmExact(shown.amount) : amount} {mode === 'buy' ? 'XLM' : sideName}
-          </Row>
-          {shown.ok && (
+        <dl className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+          {mode === 'buy' ? (
             <>
-              <Row label={mode === 'sell' ? 'You receive' : kind === 'market' ? `If ${sideName} wins` : 'You get'}>
-                ≈ {stroopsToXlm(shown.receive)} {unit}
-              </Row>
-              <Row label="At least">
-                {stroopsToXlm(shown.atLeast)} {unit}
+              <Row label="You pay">{paid} XLM</Row>
+              {shown.ok && (
+                <Row label={market ? `If XLM is ${name(side)} at ${closes}` : 'You get'}>
+                  {market && 'You get '}about {stroopsToXlm(shown.receive)} {unit}
+                  <Floor>never less than {stroopsToXlm(shown.atLeast)}</Floor>
+                </Row>
+              )}
+              {market && <Row label="If it isn't">You lose your {paid} XLM</Row>}
+            </>
+          ) : (
+            <>
+              {shown.ok && (
+                <Row label="You get now">
+                  about {stroopsToXlm(shown.receive)} XLM
+                  <Floor>never less than {stroopsToXlm(shown.atLeast)}</Floor>
+                </Row>
+              )}
+              <Row label="You give up">
+                {paid} {market ? `XLM if it's ${name(side)}` : name(side)}
               </Row>
             </>
           )}
         </dl>
         {!shown.ok && <QuoteProblem quote={shown} id={messageId} address={wallet.address} />}
-        <ConfirmButton
-          guarded={alwaysConfirm}
-          variant={side === 'Yes' ? 'yes' : 'no'}
-          disabled={!quote.ok || busy}
-          onClick={() => void submit()}
-        >
-          {phase ? PHASE_LABEL[phase] : `Confirm: ${verb.toLowerCase()} ${sideName}`}
+        <ConfirmButton guarded={alwaysConfirm} disabled={!quote.ok || busy} onClick={() => void submit()}>
+          {phase ? PHASE_LABEL[phase] : mode === 'buy' ? `Confirm and pay ${paid} XLM` : 'Confirm sale'}
         </ConfirmButton>
         {!busy && (
           <BackButton
@@ -201,28 +237,28 @@ export function TradeForm({
             }}
           />
         )}
-      </div>
+      </div>,
     );
   }
 
   const sellLimit = mode === 'sell' ? maxSellable(side, held, poolYes, poolNo, feeBps) : 0n;
 
-  return (
+  return framed(
     <form
-      className="space-y-3"
+      className="space-y-4"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
         if (!quote.ok || busy) return;
-        if (!wallet || alwaysConfirm) {
-          clearResult();
-          setCameFromSignIn(!wallet);
-          setReviewing(true);
-        } else void submit();
+        clearResult();
+        onTouched?.();
+        setCameFromSignIn(!wallet);
+        setReviewing(true);
       }}
     >
-      {canSell && (
-        <div role="group" aria-label="Buy or sell" className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--surface-2)] p-1">
+      {/* With somewhere to go back to, buying or selling was already chosen there. */}
+      {canSell && !onCancel && (
+        <div role="group" aria-label="Buy or sell" className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--surface-2)] p-1">
           {(['buy', 'sell'] as const).map((m) => (
             <button
               key={m}
@@ -231,7 +267,7 @@ export function TradeForm({
               disabled={busy}
               onClick={() => switchMode(m)}
               className={cn(
-                'h-11 rounded-md text-sm font-semibold',
+                'h-11 rounded-lg font-semibold',
                 mode === m ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm' : 'text-[var(--muted)]',
               )}
             >
@@ -241,42 +277,51 @@ export function TradeForm({
         </div>
       )}
 
-      <div role="group" aria-label="Side" className="grid grid-cols-2 gap-2">
-        {(['Yes', 'No'] as const).map((s) => (
-          <Button
-            key={s}
-            type="button"
-            variant={side === s ? (s === 'Yes' ? 'yes' : 'no') : 'outline'}
-            aria-pressed={side === s}
-            disabled={busy || (mode === 'sell' && position![s === 'Yes' ? 'yes' : 'no'] === 0n)}
-            onClick={() => pickSide(s)}
-          >
-            {s.toUpperCase()}
-          </Button>
-        ))}
+      {/* Below on the left and above on the right, like the line drawn over them. */}
+      <div role="group" aria-label={market ? 'Your call' : 'Side'} className="grid auto-cols-fr grid-flow-col gap-2">
+        {(market ? (['No', 'Yes'] as const) : (['Yes', 'No'] as const)).map((s) => {
+          const own = position ? (s === 'Yes' ? position.yes : position.no) : 0n;
+          if (mode === 'sell' && own === 0n) return null;
+          const q = mode === 'buy' ? quoteTrade({ mode, side: s, amount, poolYes, poolNo, feeBps, balance: null, held: 0n }) : null;
+          return (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={side === s}
+              disabled={busy}
+              onClick={() => pickSide(s)}
+              className={cn(CHOICE, side === s ? CHOICE_ON : CHOICE_OFF)}
+            >
+              <span className="block font-semibold first-letter:uppercase">{name(s)}</span>
+              <span className="mt-0.5 block text-sm text-[var(--muted)]">
+                {mode === 'sell' ? `You hold ${stroopsToXlm(own)}` : q?.ok ? `Pays ${stroopsToXlm(q.receive)}` : '\u00a0'}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <div>
         <div className="flex items-end justify-between">
-          <label htmlFor={inputId} className="text-xs font-medium text-[var(--muted)]">
-            {mode === 'buy' ? 'Amount (XLM)' : `${sideName} shares to sell`}
+          <label htmlFor={inputId} className="text-sm font-medium">
+            {mode === 'buy' ? 'You pay (XLM)' : `How much of your ${stroopsToXlm(held)} to sell`}
           </label>
           {mode === 'sell' ? (
             <button
               type="button"
               disabled={busy}
               onClick={() => edit(() => setAmount(stroopsToXlmExact(sellLimit)))}
-              className="-my-2 inline-flex min-h-11 items-center px-1 text-xs font-semibold text-[var(--accent-ink)] underline"
+              className="-my-2 inline-flex min-h-11 items-center px-1 text-sm font-semibold text-[var(--accent-ink)] underline"
             >
               Sell max
             </button>
           ) : (
-            balance !== null && <span className="text-xs text-[var(--muted)]">{stroopsToXlm(balance)} available</span>
+            balance !== null && <span className="text-sm text-[var(--muted)]">{stroopsToXlm(balance)} available</span>
           )}
         </div>
         <Input
           id={inputId}
-          className="mt-1"
+          className="mt-1.5 h-14 text-xl font-semibold tabular-nums"
           value={amount}
           disabled={busy}
           onChange={(e) => edit(() => setAmount(e.target.value))}
@@ -286,64 +331,85 @@ export function TradeForm({
           aria-describedby={messageId}
         />
         {mode === 'sell' && sellLimit < held && (
-          <p className="mt-1 text-xs text-[var(--muted)]">
-            This market can take {stroopsToXlm(sellLimit)} of your {stroopsToXlm(held)} shares at once. You can sell the
-            rest afterwards.
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            You can sell {stroopsToXlm(sellLimit)} at once. The rest can be sold afterwards.
           </p>
         )}
       </div>
 
       {mode === 'buy' && collect > 0n && (
-        <p className="text-xs text-[var(--muted)]">
+        <p className="text-sm text-[var(--muted)]">
           Uses your {stroopsToXlm(collect)} XLM winnings from last round. You&rsquo;ll confirm twice: once to collect them,
           once to place this bet.
         </p>
       )}
 
       {quote.ok ? (
-        <div id={messageId} aria-live="polite" className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm">
+        <p id={messageId} aria-live="polite" className="text-pretty text-lg leading-snug">
           {mode === 'sell' ? (
             <>
-              You receive about <span className="font-semibold">{stroopsToXlm(quote.receive)} XLM</span>
-              <span className="block text-xs text-[var(--muted)]">
-                At least {stroopsToXlm(quote.atLeast)} XLM, or the sale doesn&rsquo;t happen
-              </span>
+              You get about <b>{stroopsToXlm(quote.receive)} XLM</b> now
+              {market && (
+                <>
+                  {' '}
+                  and give up {stroopsToXlm(quote.amount)} XLM if it&rsquo;s {name(side)} at {closes}
+                </>
+              )}
+              .
             </>
-          ) : kind === 'market' ? (
+          ) : market ? (
             <>
-              You get about <span className="font-semibold">{stroopsToXlm(quote.receive)} XLM</span> if {sideName} wins
+              If XLM is {name(side)} at {closes}, you get about <b>{stroopsToXlm(quote.receive)} XLM</b>. If not, you{' '}
+              <b>lose your {stroopsToXlmExact(quote.amount)} XLM</b>.
             </>
           ) : (
             <>
               You get about{' '}
-              <span className="font-semibold">
-                {stroopsToXlm(quote.receive)} {sideName} shares
-              </span>
+              <b>
+                {stroopsToXlm(quote.receive)} {name(side)} shares
+              </b>
+              .
             </>
           )}
-        </div>
+        </p>
       ) : (
         <QuoteProblem quote={quote} id={messageId} address={wallet?.address} />
       )}
 
-      <Button type="submit" className="w-full" variant={side === 'Yes' ? 'yes' : 'no'} disabled={busy || !quote.ok}>
-        {phase ? PHASE_LABEL[phase] : `${verb} ${sideName}`}
+      <Button type="submit" size="lg" className="w-full" disabled={busy || !quote.ok}>
+        {phase
+          ? PHASE_LABEL[phase]
+          : mode === 'sell'
+            ? 'Sell'
+            : market
+              ? quote.ok
+                ? `Bet ${stroopsToXlmExact(quote.amount)} XLM`
+                : 'Bet'
+              : `Buy ${name(side)}`}
       </Button>
-      {mode === 'buy' && !result && (
-        <p className="text-center text-xs text-[var(--muted)]">
-          {kind === 'market' ? 'You can sell any time before the market closes.' : 'You can sell any time.'} Quotes allow{' '}
-          {SLIPPAGE_TOLERANCE_BPS / 100}% price movement.
+      {onCancel && !busy && <BackButton onClick={onCancel} />}
+      {mode === 'buy' && !result && !onCancel && (
+        <p className="text-center text-sm text-[var(--muted)]">
+          {market ? 'Changed your mind? You can sell until it closes.' : 'You can sell any time.'}
         </p>
       )}
-    </form>
+    </form>,
   );
+}
+
+const CHOICE = 'min-h-16 rounded-xl border px-3 py-2.5 text-left tabular-nums transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';
+const CHOICE_ON = 'border-[var(--accent-ink)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent-ink)]';
+const CHOICE_OFF = 'border-[var(--line)] hover:bg-[var(--surface-2)]';
+
+function Floor({ children }: { children: React.ReactNode }) {
+  return <span className="block text-sm font-normal text-[var(--muted)]">{children}</span>;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-3">
+    <div className="flex justify-between gap-4 py-3">
       <dt className="text-[var(--muted)]">{label}</dt>
-      <dd className="text-right font-semibold">{children}</dd>
+      <dd className="text-right font-semibold tabular-nums">{children}</dd>
     </div>
   );
 }
@@ -381,7 +447,7 @@ function QuoteProblem({
       id={id}
       aria-live="polite"
       className={cn(
-        'rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-sm',
+        'rounded-xl bg-[var(--surface-2)] px-3 py-2.5',
         quote.pristine ? 'text-[var(--muted)]' : 'text-[var(--no)]',
       )}
     >
@@ -402,7 +468,7 @@ function FaucetButton({ address }: { address: string }) {
     <button
       type="button"
       disabled={status === 'busy'}
-      className="block min-h-11 text-xs font-semibold text-[var(--accent-ink)] underline"
+      className="block min-h-11 font-semibold text-[var(--accent-ink)] underline"
       onClick={async () => {
         setStatus('busy');
         try {
@@ -420,22 +486,23 @@ function FaucetButton({ address }: { address: string }) {
 }
 
 /** One line for how the last trade went. Always mounted, so screen readers announce it when it fills in. */
-export function TradeStatus({ result }: { result: TradeResult | null }) {
+export function TradeStatus({ result, className = 'mt-3' }: { result: TradeResult | null; className?: string }) {
   return (
-    <div aria-live="polite" className={cn('text-sm', result && 'mt-3')}>
+    <div aria-live="polite" className={cn(result && className)}>
       {result && (
         <p
-          className={
+          className={cn(
+            'rounded-xl px-4 py-3',
             result.tone === 'success'
-              ? 'text-[var(--yes)]'
+              ? 'bg-[var(--yes-soft)] font-semibold text-[var(--yes)]'
               : result.tone === 'uncertain'
-                ? 'text-[var(--warn)]'
-                : 'text-[var(--no)]'
-          }
+                ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
+                : 'bg-[var(--no-soft)] text-[var(--no)]',
+          )}
         >
           {result.text}
           {result.tone === 'success' && (
-            <span className="block text-xs text-[var(--muted)]">Ref {shortAddress(result.txHash)}</span>
+            <span className="block text-sm font-normal text-[var(--muted)]">Ref {shortAddress(result.txHash)}</span>
           )}
         </p>
       )}

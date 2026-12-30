@@ -10,7 +10,9 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardBody } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, Loading, Skeleton } from '@/components/ui/feedback';
-import { centsToUsd, stroopsToXlm } from '@/lib/format';
+import { stroopsToXlm } from '@/lib/format';
+import { closingTime, sideText } from '@/lib/market-line';
+import { useNow } from '@/lib/use-now';
 import { usePortfolio, type PortfolioRow } from '@/lib/use-portfolio';
 
 function RowBadge({ row }: { row: PortfolioRow }) {
@@ -27,19 +29,26 @@ function PositionRow({ row, market: listed }: { row: PortfolioRow; market?: Watc
     enabled: isMarket && !listed,
   });
   const market = listed ?? fetched;
-  const title = isMarket
-    ? `XLM at or above ${market ? centsToUsd(market.strikePriceCents) : '…'}`
-    : 'XLM/USD perpetual';
   const { yes, no } = row.position;
+  const now = useNow();
+  const title = !isMarket
+    ? 'XLM/USD perpetual'
+    : market
+      ? `XLM ${[yes > 0n && sideText(market.strikePriceCents, 'Yes'), no > 0n && sideText(market.strikePriceCents, 'No')]
+          .filter(Boolean)
+          .join(' and ')}`
+      : 'XLM …';
 
   return (
     <Link href={`/${isMarket ? 'market' : 'perpetual'}/${row.contractId}`} className="block">
       <Card className="transition-shadow hover:shadow-md">
         <CardBody className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-sm font-semibold">{title}</div>
-            <div className="mt-1 text-xs text-[var(--muted)]">
-              {[yes > 0n && `${stroopsToXlm(yes)} YES`, no > 0n && `${stroopsToXlm(no)} NO`].filter(Boolean).join(' / ')}
+            <div className="font-semibold">{title}</div>
+            <div className="mt-1 text-sm text-[var(--muted)]">
+              {isMarket
+                ? market && `${market.expiry * 1000 > now ? 'Closes' : 'Closed'} ${closingTime(market.expiry, now)}`
+                : [yes > 0n && `${stroopsToXlm(yes)} YES`, no > 0n && `${stroopsToXlm(no)} NO`].filter(Boolean).join(' / ')}
             </div>
           </div>
           <div className="shrink-0 text-right">
@@ -81,8 +90,8 @@ export default function PortfolioPage() {
     body = (
       <Card className="max-w-sm">
         <CardBody>
-          <p className="mb-4 text-sm">Sign in to see your positions and collect your winnings.</p>
-          <AuthControls variant="panel" />
+          <p className="mb-4 text-sm">Sign in to see your bets and collect your winnings.</p>
+          <AuthControls />
         </CardBody>
       </Card>
     );
@@ -91,7 +100,7 @@ export default function PortfolioPage() {
       <>
         {sorted.length > 0 && (
           <p className="mb-4 text-sm text-[var(--muted)]">
-            Open positions show an estimate at current odds. Finished ones show exactly what you can collect.
+            Open bets show an estimate of what they are worth now. Finished ones show exactly what you can collect.
           </p>
         )}
         <div className="space-y-3">
@@ -118,10 +127,10 @@ export default function PortfolioPage() {
           </div>
         )}
         {rows.length === 0 && !loading && !checking && unchecked === 0 && (
-          <EmptyState title="No positions yet">
+          <EmptyState title="No bets yet">
             <p>When you place a bet, it shows up here with its current value.</p>
             <Link href="/trade" className={buttonVariants({ className: 'mt-5' })}>
-              Find a market
+              Make your first call
             </Link>
           </EmptyState>
         )}
@@ -131,7 +140,7 @@ export default function PortfolioPage() {
 
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-bold">Portfolio</h1>
+      <h1 className="mb-4 text-3xl font-bold tracking-tight">My bets</h1>
       {body}
     </div>
   );

@@ -38,12 +38,12 @@ export function ResultReveal({
   const payout = redeemableValue(status, position);
 
   const headline =
-    tone === 'neutral' ? 'Market cancelled' : tone === 'won' ? 'You won' : "Didn't win this one";
+    tone === 'neutral' ? 'Market cancelled' : tone === 'won' ? 'You won' : 'You lost this one';
   const detail =
     tone === 'neutral'
-      ? `Refunded ${stroopsToXlm(payout)} XLM`
+      ? `You get back ${stroopsToXlm(payout)} XLM`
       : tone === 'won'
-        ? `+${stroopsToXlm(payout)} XLM`
+        ? `You get ${stroopsToXlm(payout)} XLM`
         : null;
 
   return (

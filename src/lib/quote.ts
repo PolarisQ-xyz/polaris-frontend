@@ -66,7 +66,7 @@ export function quoteTrade(q: QuoteInput): Quote {
   }
 
   if (amount > q.held) {
-    return { ok: false, message: `You have ${stroopsToXlm(q.held)} ${q.side.toUpperCase()} shares to sell.` };
+    return { ok: false, message: `You can sell up to ${stroopsToXlm(q.held)}.` };
   }
   const receive = estimateSellOut(q.side, amount, q.poolYes, q.poolNo, q.feeBps);
   if (exceedsPoolDepth(receive, other)) {
