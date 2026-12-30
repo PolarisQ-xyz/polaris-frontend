@@ -300,6 +300,8 @@ export const api = {
   getPrice: (id: string) =>
     request<{ yesBps: number; noBps: number; yesBpsChange: number | null }>(`/markets/${id}/price`),
   getFee: (id: string) => request<{ feeBps: number }>(`/markets/${id}/fee`),
+  /** XLM in dollars from the feed that decides markets, and when it was observed (unix seconds). */
+  getSpotPrice: () => request<{ usd: string; at: number }>('/prices/spot'),
   getTickerPrice: (feedId: string) => request<unknown>(`/prices/${feedId}`),
 
   faucet: (address: string) =>

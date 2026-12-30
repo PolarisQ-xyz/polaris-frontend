@@ -1,12 +1,11 @@
 import { ImageResponse } from 'next/og';
 
 /** Brand colours, matching `--accent` / `--bg` in globals.css. */
-export const PWA_ACCENT = '#5b4fe0';
-export const PWA_BACKGROUND = '#fbfbfd';
+export const PWA_ACCENT = '#1d4ed8';
+export const PWA_BACKGROUND = '#f7f8fa';
 
 /**
- * The app icon: the header logo (the ◈ mark on the accent gradient, see
- * src/app/(app)/layout.tsx), drawn as SVG so it doesn't depend on a font.
+ * The app icon: the header logo (src/components/logo.tsx, in white on the accent colour), drawn as SVG so it doesn't depend on a font.
  * Generated at build time, so the repo carries no binary icon files.
  *
  * `inset` is the share of the canvas kept clear around the star. Maskable
@@ -23,7 +22,7 @@ export function renderPwaIcon(size: number, inset: number) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: `linear-gradient(135deg, ${PWA_ACCENT}, #8b7bff)`,
+          background: PWA_ACCENT,
         }}
       >
         <svg width={star} height={star} viewBox="0 0 100 100">

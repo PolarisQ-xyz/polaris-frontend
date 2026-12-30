@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og';
 import { PWA_ACCENT } from '@/lib/pwa-icon';
 
-export const alt = 'Polaris: predict XLM’s price with free test money, on the Stellar test network';
+export const alt = 'Polaris: call the price of XLM with free test money, on the Stellar test network';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -17,7 +17,7 @@ export default function OpenGraphImage() {
           justifyContent: 'space-between',
           padding: 80,
           color: '#ffffff',
-          background: `linear-gradient(135deg, #3d33b5, ${PWA_ACCENT})`,
+          background: PWA_ACCENT,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 24, fontSize: 48 }}>
@@ -28,10 +28,10 @@ export default function OpenGraphImage() {
           Polaris
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', fontSize: 92, lineHeight: 1.1 }}>
-          <span>Predict XLM’s price.</span>
-          <span>With free test money.</span>
+          <span>Above or below?</span>
+          <span>Call the price of XLM.</span>
         </div>
-        <div style={{ display: 'flex', fontSize: 34 }}>Public beta on the Stellar test network</div>
+        <div style={{ display: 'flex', fontSize: 34 }}>Free test money, on the Stellar test network</div>
       </div>
     ),
     size,

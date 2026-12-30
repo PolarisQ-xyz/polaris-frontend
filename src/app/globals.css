@@ -4,17 +4,17 @@
    --accent does so behind white button text. Re-check contrast when changing one. */
 :root {
   color-scheme: light;
-  --bg: #fbfbfd;
+  --bg: #f7f8fa;
   --surface: #ffffff;
-  --surface-2: #f4f5f8;
+  --surface-2: #f1f3f7;
   --ink: #16181f;
   --ink-soft: #3a3f4b;
   --muted: #5b6270;
   --faint: #686f7c;
   --line: #e5e8ee;
-  --accent: #5b4fe0;
-  --accent-ink: #5b4fe0;
-  --accent-soft: #ece9ff;
+  --accent: #1d4ed8;
+  --accent-ink: #1d4ed8;
+  --accent-soft: #e9effd;
   --yes: #0b7a4c;
   --yes-soft: #e3f8ee;
   --no: #c4314c;
@@ -34,9 +34,9 @@
     --muted: #8b91a0;
     --faint: #858c9c;
     --line: #262b37;
-    --accent: #6a5cec;
-    --accent-ink: #a99dff;
-    --accent-soft: #211d3a;
+    --accent: #2f62e8;
+    --accent-ink: #8db2ff;
+    --accent-soft: #17233f;
     --yes: #3ecf8e;
     --yes-soft: #113127;
     --no: #f2687f;
@@ -133,15 +133,5 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .result-reveal--in {
     animation: result-reveal-in 420ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-}
-
-/* Landing sections fade in on scroll (components/landing/reveal.tsx). These
-   beat its inline styles, so content is never hidden without JS or motion. */
-@media (scripting: none), (prefers-reduced-motion: reduce) {
-  .reveal {
-    opacity: 1 !important;
-    transform: none !important;
-    transition: none !important;
   }
 }

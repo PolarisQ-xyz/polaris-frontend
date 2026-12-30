@@ -4,7 +4,7 @@ import { WalletProvider } from '@/lib/wallet-provider';
 import { siteDescription, siteUrl } from './site-config';
 import './globals.css';
 
-const title = 'Polaris: predict XLM with free test money';
+const title = 'Polaris: call the price of XLM';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -23,7 +23,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fbfbfd' },
+    { media: '(prefers-color-scheme: light)', color: '#f7f8fa' },
     { media: '(prefers-color-scheme: dark)', color: '#0e1016' },
   ],
 };
