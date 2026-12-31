@@ -21,7 +21,9 @@ const nextConfig: NextConfig = {
    * calls the oracle directly (see `firstParty` in `src/lib/api.ts`).
    */
   async rewrites() {
-    const oracleUrl = (process.env.NEXT_PUBLIC_ORACLE_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
+    // Read at build time. This server makes these calls, not the browser, so in
+    // Docker the oracle has a different address here than the public one.
+    const oracleUrl = (process.env.ORACLE_INTERNAL_URL ?? process.env.NEXT_PUBLIC_ORACLE_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
     return [
       // Named one by one: with a wildcard, `%2e%2e` segments reach any oracle route through this site.
       {
