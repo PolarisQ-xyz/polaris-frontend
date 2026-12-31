@@ -18,6 +18,12 @@ This is one of three repos that make up Polaris:
 | [polaris-oracle](https://github.com/PolarisQ-xyz/polaris-oracle) | NestJS backend — settlement automation, multi-oracle price relay, sponsored transactions, admin API |
 | **polaris-frontend** (this repo) | The web app — this document |
 
+## Try it
+
+The quickest way is `docker compose up --build` in
+[polaris-oracle](https://github.com/PolarisQ-xyz/polaris-oracle), which starts this app and
+its server on Stellar testnet. What was built during Stellar Hacks: Full Orbit is listed there too.
+
 ## Live
 
 **[polaris-frontend-iota.vercel.app](https://polaris-frontend-iota.vercel.app)** — deployed on Vercel, talking to the live [polaris-oracle](https://polaris-oracle-api.fly.dev) backend.
@@ -330,8 +336,6 @@ could behave differently for.
   narrower support and notably isn't supported in Safari as of this
   writing. Signing in on the flagship app first, then returning to the
   embed to trade, works around it.
-- Classic markets and perpetuals don't yet expose a `Sell` action in the
-  UI — buy + redeem-after-resolution only (see the linked issues above).
 
 ## Contributing
 
