@@ -48,6 +48,7 @@ export function TradeForm({
   position,
   trade,
   alwaysConfirm = false,
+  askSure = true,
   collectFirst,
   market,
   initialSide,
@@ -64,6 +65,8 @@ export function TradeForm({
   trade: ReturnType<typeof useTrade>;
   /** Ignore taps on the confirm button for a moment. Set where the page around this can't be trusted: any site can frame the embed. */
   alwaysConfirm?: boolean;
+  /** Off in the embed: browsers keep its storage apart from the main site, so the answer would never reach the track record. */
+  askSure?: boolean;
   /** Winnings from the previous round to collect and stake here. Two contract calls, so two passkey prompts. */
   collectFirst?: { call: TradeCall; payout: bigint };
   /** What a classic market asks, so the choices can be named. A perpetual has no question, only YES and NO. */
@@ -126,7 +129,7 @@ export function TradeForm({
   const balance = funds === null ? null : funds + collect;
   const priced = quoteTrade({ mode, side, amount, poolYes, poolNo, feeBps, balance, held });
   const quote: Quote = priced.ok && !picked ? { ok: false, message: 'Pick a side to see what you could win or lose.', pristine: true } : priced;
-  const asksSure = !!market && mode === 'buy' && !!picked;
+  const asksSure = askSure && !!market && mode === 'buy' && !!picked;
   const needsSure = asksSure && sure === null;
   const busy = phase !== null;
   /** How a side is named in a sentence. */
@@ -145,6 +148,8 @@ export function TradeForm({
   function switchMode(next: 'buy' | 'sell') {
     edit(() => {
       setMode(next);
+      // The side can change below, and an answer about one side says nothing about the other.
+      setSure(null);
       if (next === 'buy') return setAmount('10');
       // Open on a side they can actually sell.
       const nextSide = held > 0n ? side : sellableSide;
@@ -184,10 +189,11 @@ export function TradeForm({
           ? 'Forecast placed.'
           : `Bought about ${stroopsToXlm(agreed.receive)} ${name(order.side)} shares.`
         : `Sold. About ${stroopsToXlm(agreed.receive)} XLM is back in your balance.`;
-    const ok = await run(wallet, { contractId, fn: order.mode, args: agreed.args }, text, order.collectFirst?.call);
-    if (ok && order.sure !== null) rememberForecast(wallet.address, { contractId, side: order.side, sure: order.sure });
+    const outcome = await run(wallet, { contractId, fn: order.mode, args: agreed.args }, text, order.collectFirst?.call);
+    // An uncertain trade may well have gone through, and then the forecast counts.
+    if (outcome && outcome !== 'error' && order.sure !== null) rememberForecast(wallet.address, { contractId, side: order.side, sure: order.sure });
     leaveReview();
-    if (ok) {
+    if (outcome === 'success') {
       setSure(null);
       setMode('buy');
       setAmount('10');

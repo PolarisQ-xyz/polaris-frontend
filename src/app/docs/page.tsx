@@ -138,7 +138,8 @@ export default function DocsPage() {
         <p>
           Open a market, then “How the result is decided”, and copy its embed code. Keep the{' '}
           <code>allow</code> attribute, or passkeys won&rsquo;t work inside the frame. Some browsers
-          keep embedded sites separate, so visitors may need to sign in again there.
+          keep embedded sites separate, so visitors may need to sign in again there. For the same reason
+          an embedded market doesn&rsquo;t ask how sure you are or add to your track record.
         </p>
       </ArticleSection>
 

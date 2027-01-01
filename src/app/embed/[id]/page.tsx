@@ -142,6 +142,7 @@ export default function EmbedMarketPage({ params }: { params: Promise<{ id: stri
               position={pos}
               trade={trade}
               alwaysConfirm
+              askSure={false}
             />
           ) : outcome && holds ? (
             <>

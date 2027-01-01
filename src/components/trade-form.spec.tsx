@@ -18,7 +18,7 @@ const XLM = 10_000_000n;
 type Props = Partial<React.ComponentProps<typeof TradeForm>>;
 
 async function setup(first: Props) {
-  const run = vi.fn(async () => true);
+  const run = vi.fn(async () => 'success' as const);
   const el = document.body.appendChild(document.createElement('div'));
   const root = createRoot(el);
   const client = new QueryClient();
@@ -169,10 +169,31 @@ describe('TradeForm confidence', () => {
   });
 
   it('remembers nothing when it was not placed', async () => {
-    const t = await setup({ trade: { run: async () => false, phase: null, result: null, clearResult: () => {} } });
+    const t = await setup({ trade: { run: async () => 'error' as const, phase: null, result: null, clearResult: () => {} } });
     await t.review();
     await t.click(/Confirm and pay/);
     expect(loadForecasts('CWALLET')).toEqual([]);
+  });
+
+  it('remembers it when the trade may have gone through', async () => {
+    const t = await setup({ trade: { run: async () => 'uncertain' as const, phase: null, result: null, clearResult: () => {} } });
+    await t.review();
+    await t.click(/Confirm and pay/);
+    expect(loadForecasts('CWALLET')).toHaveLength(1);
+  });
+
+  it('does not carry an answer over to the other side through Sell', async () => {
+    const t = await setup({ initialSide: 'No', position: { yes: 50n * XLM, no: 0n } });
+    await t.sure(80);
+    await t.click(/^Sell$/);
+    await t.click(/^Buy$/);
+    expect(t.button(/Say how sure you are/)!.disabled).toBe(true);
+  });
+
+  it('can be told not to ask, as in the embed', async () => {
+    const t = await setup({ askSure: false });
+    expect(t.button(/^70%$/)).toBeUndefined();
+    expect(t.button(/Forecast with 10 XLM/)!.disabled).toBe(false);
   });
 
   it('does not ask when selling, or where there is no question', async () => {

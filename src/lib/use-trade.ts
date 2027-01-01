@@ -66,8 +66,8 @@ export function useTrade(kind: ContractKind) {
       successText: string,
       /** Runs first and must succeed: collecting last round's winnings to fund this forecast. */
       before?: TradeCall,
-    ): Promise<boolean> => {
-      if (lock.current) return false;
+    ): Promise<TradeResult['tone'] | null> => {
+      if (lock.current) return null;
       lock.current = true;
       setPhase('preparing');
       setResult(null);
@@ -79,15 +79,16 @@ export function useTrade(kind: ContractKind) {
         }
         const { txHash } = await callAsWallet(wallet, call.contractId, call.fn, call.args, kind, setPhase);
         setResult({ tone: 'success', text: successText, txHash });
-        return true;
+        return 'success';
       } catch (err) {
         const text = err instanceof ApiError ? messageFromApiError(err, kind) : humanizeWebAuthnError(err, 'trade');
+        const tone = mayHaveLanded(err) ? 'uncertain' : 'error';
         setResult({
-          tone: mayHaveLanded(err) ? 'uncertain' : 'error',
+          tone,
           text: collected ? `Your winnings were collected, but the new forecast wasn't confirmed. ${text}` : text,
         });
         if (isUnauthorized(err)) expireSession();
-        return false;
+        return tone;
       } finally {
         // Also after failures: a lost answer may have been a success, and a
         // refused price means the numbers on screen are stale.
