@@ -11,6 +11,7 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { PriceLine } from '@/components/price-line';
 import { ErrorState, Loading, Skeleton } from '@/components/ui/feedback';
 import { ResultReveal } from '@/components/result-reveal';
+import { ForecastReview, useForecast } from '@/components/track-record';
 import { TradeForm, TradeStatus } from '@/components/trade-form';
 import { centsToUsd, stroopsToXlm, isPollableStatus, RESOLUTION_POLL_MS } from '@/lib/format';
 import { closingTime, sideText, winningLine } from '@/lib/market-line';
@@ -52,6 +53,7 @@ export function TradeCard({
   const trade = useTrade('market');
   const now = useNow();
   const spot = useSpotPrice(now);
+  const forecast = useForecast(wallet?.address, marketId);
   const [form, setForm] = useState<'buy' | 'sell' | null>(null);
   /** Opening or leaving the form replaces what had focus, so focus moves to what replaced it. */
   const content = useRef<HTMLDivElement>(null);
@@ -69,7 +71,7 @@ export function TradeCard({
   const marketQuery = useQuery({
     queryKey: ['market', marketId],
     queryFn: () => api.getMarket(marketId),
-    // Keeps polling while a resolution could still land, so a bettor sitting
+    // Keeps polling while a resolution could still land, so someone sitting
     // on this card sees it happen instead of only on next page load — see
     // result-reveal.tsx for the moment this feeds.
     refetchInterval: (query) => (isPollableStatus(query.state.data?.status) ? RESOLUTION_POLL_MS : false),
@@ -143,7 +145,7 @@ export function TradeCard({
             Sell
           </Button>
           <Button variant="outline" onClick={() => show('buy')}>
-            Bet more
+            Add to it
           </Button>
         </div>
       </div>
@@ -153,7 +155,7 @@ export function TradeCard({
       <TradeForm
         key={form === 'sell' ? 'sell' : 'buy'}
         market={market}
-        // Adding to a bet means the side already held.
+        // Adding to a forecast means the side already held.
         initialSide={holds && !(pos.yes > 0n && pos.no > 0n) ? (pos.yes > 0n ? 'Yes' : 'No') : initialSide}
         initialMode={form ?? 'buy'}
         onTouched={() => setForm((f) => f ?? 'buy')}
@@ -184,6 +186,7 @@ export function TradeCard({
             ? outcomeText(outcome, market.strikePriceCents, state.finalPrice)
             : 'Closed. Waiting for the result, which usually takes a few minutes.'}
         </p>
+        {outcome && forecast && <ForecastReview forecast={forecast} status={outcome} strikePriceCents={market.strikePriceCents} />}
         {!outcome && holds && <Holding position={pos} strikePriceCents={market.strikePriceCents} when="at the close" />}
         {payout > 0n && (
           <Button
@@ -238,7 +241,7 @@ export function Holding({ position, strikePriceCents, when }: { position: Positi
   const sides = (['Yes', 'No'] as const).filter((s) => position[s === 'Yes' ? 'yes' : 'no'] > 0n);
   return (
     <div>
-      <p className="text-sm font-medium text-[var(--muted)]">Your bet</p>
+      <p className="text-sm font-medium text-[var(--muted)]">Your forecast</p>
       {sides.map((s) => (
         <p key={s} className="mt-1 text-pretty text-xl leading-snug">
           If XLM is {sideText(strikePriceCents, s)} {when}, you get{' '}

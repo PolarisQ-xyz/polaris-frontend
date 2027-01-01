@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <Article title="Terms" intro="Last updated 27 December 2026. These terms cover the Polaris testnet beta.">
+    <Article title="Terms" intro="Last updated 1 January 2027. These terms cover the Polaris testnet beta.">
       <ArticleSection title="It is a test">
         <p>
           Polaris runs on the Stellar test network. Test XLM is free, has no real value, and
@@ -58,6 +58,14 @@ export default function TermsPage() {
         <p>
           Don&rsquo;t overload the service, drain the faucet with automated accounts, or try to get
           into other people&rsquo;s accounts. We may block access that does.
+        </p>
+      </ArticleSection>
+
+      <ArticleSection title="Using it in class">
+        <p>
+          Polaris is meant for people aged 16 and over. If you use it with students, you are
+          responsible for having your school&rsquo;s permission and, where it is needed, their
+          parents&rsquo;. It teaches how chance and prices work. It is not an accredited course.
         </p>
       </ArticleSection>
 

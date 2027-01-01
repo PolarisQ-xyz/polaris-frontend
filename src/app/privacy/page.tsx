@@ -16,7 +16,7 @@ export default function PrivacyPage() {
   return (
     <Article
       title="Privacy"
-      intro="Last updated 27 December 2026. What the Polaris testnet beta stores, and who can see it."
+      intro="Last updated 1 January 2027. What the Polaris testnet beta stores, and who can see it."
     >
       <ArticleSection title="If you use a passkey">
         <ul>
@@ -31,6 +31,14 @@ export default function PrivacyPage() {
             site&rsquo;s data in your browser removes them.
           </li>
         </ul>
+      </ArticleSection>
+
+      <ArticleSection title="How sure you said you were">
+        <p>
+          Your confidence in each forecast, and the track record made from it, are saved only in
+          your browser. They are never sent to us, your teacher or the test network. Clearing this
+          site&rsquo;s data removes them.
+        </p>
       </ArticleSection>
 
       <ArticleSection title="If you use email">

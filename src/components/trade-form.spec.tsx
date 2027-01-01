@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadForecasts } from '@/lib/forecasts';
 import { TradeForm } from './trade-form';
 
 vi.mock('@/lib/wallet-provider', () => ({
@@ -16,59 +17,62 @@ vi.mock('@/lib/api', async (original) => ({
 const XLM = 10_000_000n;
 type Props = Partial<React.ComponentProps<typeof TradeForm>>;
 
+async function setup(first: Props) {
+  const run = vi.fn(async () => true);
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const client = new QueryClient();
+  const draw = (props: Props) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <TradeForm
+            contractId="CMARKET"
+            initialSide="Yes"
+            poolYes={1000n * XLM}
+            poolNo={1000n * XLM}
+            feeBps={100}
+            position={null}
+            market={{ strikePriceCents: '11', expiry: 2_000_000_000 }}
+            trade={{ run, phase: null, result: null, clearResult: () => {} }}
+            {...first}
+            {...props}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+  await draw({});
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  const button = (name: RegExp) => [...el.querySelectorAll('button')].find((b) => name.test(b.textContent ?? ''));
+  return {
+    el,
+    run,
+    draw,
+    button,
+    click: (name: RegExp) => act(async () => button(name)!.click()),
+    type: (value: string) =>
+      act(async () => {
+        const input = el.querySelector('input')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+    sure: (level: number) => act(async () => button(new RegExp(`^${level}%$`))!.click()),
+    review: async () => {
+      await act(async () => button(/^70%$/)?.click());
+      await act(async () => {
+        el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+    },
+  };
+}
+const winnings = { call: { contractId: 'COLD', fn: 'redeem' as const, args: {} }, payout: 300n * XLM };
+
 /** What is confirmed on the review step must be exactly what is sent, whatever loads or moves behind it. */
 describe('TradeForm review step', () => {
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     document.body.innerHTML = '';
   });
-
-  async function setup(first: Props) {
-    const run = vi.fn(async () => true);
-    const el = document.body.appendChild(document.createElement('div'));
-    const root = createRoot(el);
-    const client = new QueryClient();
-    const draw = (props: Props) =>
-      act(async () =>
-        root.render(
-          <QueryClientProvider client={client}>
-            <TradeForm
-              contractId="CMARKET"
-              initialSide="Yes"
-              poolYes={1000n * XLM}
-              poolNo={1000n * XLM}
-              feeBps={100}
-              position={null}
-              market={{ strikePriceCents: '11', expiry: 2_000_000_000 }}
-              trade={{ run, phase: null, result: null, clearResult: () => {} }}
-              {...first}
-              {...props}
-            />
-          </QueryClientProvider>,
-        ),
-      );
-    await draw({});
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    const button = (name: RegExp) => [...el.querySelectorAll('button')].find((b) => name.test(b.textContent ?? ''));
-    return {
-      el,
-      run,
-      draw,
-      button,
-      click: (name: RegExp) => act(async () => button(name)!.click()),
-      type: (value: string) =>
-        act(async () => {
-          const input = el.querySelector('input')!;
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-        }),
-      review: () =>
-        act(async () => {
-          el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-        }),
-    };
-  }
-  const winnings = { call: { contractId: 'COLD', fn: 'redeem' as const, args: {} }, payout: 300n * XLM };
 
   it('ignores winnings that load after a typed amount', async () => {
     const t = await setup({});
@@ -121,5 +125,61 @@ describe('TradeForm review step', () => {
   it('chooses no side for someone who has not', async () => {
     const t = await setup({ initialSide: undefined });
     expect(t.button(/Pick a side/)!.disabled).toBe(true);
+  });
+});
+
+describe('TradeForm confidence', () => {
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    document.body.innerHTML = '';
+    window.localStorage.clear();
+  });
+
+  it('asks how sure, and will not go on without an answer', async () => {
+    const t = await setup({});
+    expect(t.button(/Say how sure you are/)!.disabled).toBe(true);
+    await t.sure(80);
+    expect(t.button(/Forecast with 10 XLM/)!.disabled).toBe(false);
+  });
+
+  it('forgets the answer when the side changes', async () => {
+    const t = await setup({});
+    await t.sure(80);
+    await t.click(/^below/);
+    expect(t.button(/Say how sure you are/)!.disabled).toBe(true);
+  });
+
+  it('compares the price with what they said', async () => {
+    const t = await setup({});
+    await t.type('10');
+    expect(t.el.textContent).toContain('right at least 51% of the time to break even.');
+    await t.sure(50);
+    expect(t.el.textContent).toContain('that’s a bad price');
+    await t.sure(60);
+    expect(t.el.textContent).toContain('that’s a good price');
+  });
+
+  it('remembers it only once the forecast is placed', async () => {
+    const t = await setup({});
+    await t.review();
+    expect(t.el.textContent).toContain('70% sure');
+    expect(loadForecasts('CWALLET')).toEqual([]);
+    await t.click(/Confirm and pay/);
+    expect(loadForecasts('CWALLET')).toEqual([{ contractId: 'CMARKET', side: 'Yes', sure: 70 }]);
+  });
+
+  it('remembers nothing when it was not placed', async () => {
+    const t = await setup({ trade: { run: async () => false, phase: null, result: null, clearResult: () => {} } });
+    await t.review();
+    await t.click(/Confirm and pay/);
+    expect(loadForecasts('CWALLET')).toEqual([]);
+  });
+
+  it('does not ask when selling, or where there is no question', async () => {
+    const selling = await setup({ initialMode: 'sell', position: { yes: 50n * XLM, no: 0n } });
+    expect(selling.button(/^70%$/)).toBeUndefined();
+    const perpetual = await setup({ market: undefined });
+    expect(perpetual.button(/^70%$/)).toBeUndefined();
+    expect(perpetual.button(/Buy YES/)!.disabled).toBe(false);
   });
 });

@@ -23,6 +23,6 @@ export function resolveSiteUrl(raw: string | undefined): string {
 export const siteUrl = resolveSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 
 export const siteDescription =
-  'Yes-or-no markets on the price of XLM. A public beta on the Stellar test network, played with free test XLM that has no real value.';
+  'Learn how chance works by making forecasts and saying how sure you are. For economics and statistics classes, with free test money on the Stellar test network.';
 
 export const githubUrl = 'https://github.com/PolarisQ-xyz';

@@ -1,19 +1,27 @@
 const QUESTIONS = [
   {
+    q: 'Who is it for?',
+    a: 'Students aged 16 and over who are learning about probability, economics or money, and their teachers. Anyone else curious about how good their judgement is can use it too.',
+  },
+  {
+    q: 'Isn’t this gambling?',
+    a: 'It uses the same mechanics as a real prediction market, but with free test money that can’t be cashed out. The score that matters here is how well your confidence matches your results, not how much you end up with. With real money, many people who trade often lose.',
+  },
+  {
     q: 'Is this real money?',
     a: 'No. Polaris runs on the Stellar test network with test XLM, which is free and worth nothing. You can’t deposit or cash out. Don’t send real funds to a Polaris account.',
   },
   {
     q: 'Can I change my mind?',
-    a: 'Yes. You can sell until the market closes, for whatever your bet is worth then. That can be less than you paid. Trading can also be paused by our admin key, which stops you selling early.',
+    a: 'Yes. You can sell until the market closes, for whatever your forecast is worth then. That can be less than you paid. Trading can also be paused by our admin key, which stops you selling early.',
   },
   {
     q: 'Who holds my account?',
-    a: 'With a passkey, only you can sign bets, and if you lose the passkey we can’t recover the account. With email, our server holds the key, encrypted, and signs for you, so you are trusting us.',
+    a: 'With a passkey, only you can sign forecasts, and if you lose the passkey we can’t recover the account. With email, our server holds the key, encrypted, and signs for you, so you are trusting us.',
   },
   {
     q: 'What does it cost?',
-    a: 'A fee of up to 1% on each bet or sale, already included in the numbers you see. It goes to the Polaris treasury when the market ends. We pay the network fees.',
+    a: 'A fee of up to 1% on each forecast or sale, already included in the numbers you see. It goes to the Polaris treasury when the market ends. We pay the network fees.',
   },
   {
     q: 'What can go wrong?',

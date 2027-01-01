@@ -18,7 +18,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
         Try again
       </button>
       {/* A full page load on purpose: it also clears whatever state caused the error. */}
-      <a href="/bets" className={buttonVariants({ variant: 'outline' })}>
+      <a href="/forecasts" className={buttonVariants({ variant: 'outline' })}>
         Open portfolio
       </a>
     </StatusPage>

@@ -4,7 +4,7 @@ import { WalletProvider } from '@/lib/wallet-provider';
 import { siteDescription, siteUrl } from './site-config';
 import './globals.css';
 
-const title = 'Polaris: call the price of XLM';
+const title = 'Polaris: how sure are you?';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

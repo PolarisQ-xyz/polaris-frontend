@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { TestnetNotice } from '@/components/testnet-notice';
 import { LiveQuestion } from '@/components/landing/live-question';
 import { LandingHeader } from '@/components/landing/landing-header';
+import { Lessons } from '@/components/landing/lessons';
 import { Faq } from '@/components/landing/faq';
 import { SiteFooter } from '@/components/site-footer';
 
@@ -21,9 +22,19 @@ export default function LandingPage() {
       <TestnetNotice />
       <LandingHeader />
       <main id="main" tabIndex={-1} className="outline-none">
-        <section className="mx-auto max-w-3xl px-4 pb-16 pt-8 sm:pb-24 sm:pt-20">
-          <LiveQuestion />
+        <section className="graph-paper border-b border-[var(--line)]">
+          <div className="mx-auto max-w-3xl px-4 pb-12 pt-8 sm:pb-20 sm:pt-16">
+            <h1 className="text-balance text-[clamp(2.75rem,11vw,5.5rem)] font-extrabold leading-none tracking-tight">
+              How <span className="highlight">sure</span> are you?
+            </h1>
+            <p className="mb-8 mt-5 max-w-xl text-pretty text-lg text-[var(--ink-soft)] sm:mb-10 sm:text-xl">
+              Forecast a real price, say how sure you are, and find out if you’re right as often as you think. Free test
+              money, made for economics and statistics classes.
+            </p>
+            <LiveQuestion />
+          </div>
         </section>
+        <Lessons />
         <Faq />
       </main>
       <SiteFooter />

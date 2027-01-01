@@ -8,9 +8,14 @@ export function LandingHeader() {
       <Link href="/" className="inline-flex min-h-11 items-center">
         <Logo />
       </Link>
-      <Link href="/trade" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-        Open app
-      </Link>
+      <div className="flex items-center gap-4">
+        <Link href="/teach" className="inline-flex min-h-11 items-center font-semibold text-[var(--muted)] hover:text-[var(--ink)]">
+          For teachers
+        </Link>
+        <Link href="/trade" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          Open app
+        </Link>
+      </div>
     </header>
   );
 }

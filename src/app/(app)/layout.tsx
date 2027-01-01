@@ -19,7 +19,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
 function AppFrame({ children }: { children: React.ReactNode }) {
   const { error } = useWallet();
-  const onBets = usePathname() === '/bets';
+  const onForecasts = usePathname() === '/forecasts';
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -31,11 +31,11 @@ function AppFrame({ children }: { children: React.ReactNode }) {
           </Link>
           <div className="flex flex-wrap items-center gap-x-4">
             <Link
-              href="/bets"
-              aria-current={onBets ? 'page' : undefined}
+              href="/forecasts"
+              aria-current={onForecasts ? 'page' : undefined}
               className="inline-flex min-h-11 items-center whitespace-nowrap font-semibold text-[var(--muted)] hover:text-[var(--ink)] aria-[current]:text-[var(--ink)]"
             >
-              My bets
+              My forecasts
             </Link>
             <AccountMenu />
           </div>

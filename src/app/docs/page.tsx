@@ -5,7 +5,7 @@ import { githubUrl } from '../site-config';
 
 export const metadata: Metadata = {
   title: 'How Polaris works',
-  description: 'How markets, prices, fees, sign-in and settlement work in the Polaris testnet beta.',
+  description: 'How forecasts, prices, fees, sign-in and settlement work in the Polaris testnet beta.',
   alternates: { canonical: '/docs' },
 };
 
@@ -13,12 +13,25 @@ export default function DocsPage() {
   return (
     <Article
       title="How Polaris works"
-      intro="Yes-or-no markets on the price of XLM. This is a beta on the Stellar test network, and the XLM in it has no real value."
+      intro="You practise forecasting on yes-or-no questions about the price of XLM. This is a beta on the Stellar test network, and the XLM in it has no real value."
     >
+      <ArticleSection title="How sure you are">
+        <p>
+          Before each forecast you say how sure you are, from 50% to 99%. When the question closes,
+          Polaris counts how often your forecasts at each level came true. If your 70% forecasts
+          come true about 70% of the time, you are well calibrated. This never affects what a
+          forecast pays, and it is saved only in your browser.
+        </p>
+        <p>
+          The page also shows how often you need to be right to break even: what you pay divided by
+          what you would get back. Teachers can use the <Link href="/teach">ready-made lesson</Link>.
+        </p>
+      </ArticleSection>
+
       <ArticleSection title="Markets">
         <p>
           Each market asks whether XLM will be at or above a set price, in US dollars, at a set
-          time. Betting on a side buys shares of it with test XLM: YES shares for “or more”, NO
+          time. Forecasting a side buys shares of it with test XLM: YES shares for “or more”, NO
           shares for “below”. After the close, each winning share can be redeemed for 1 test XLM and
           losing shares pay nothing.
         </p>
@@ -113,7 +126,7 @@ export default function DocsPage() {
         </ul>
       </ArticleSection>
 
-      <ArticleSection title="My bets">
+      <ArticleSection title="My forecasts">
         <p>
           For an open market, the value shown is an estimate at the current odds. Selling a large
           position moves the odds, so you would get less. For a settled or cancelled market, it is

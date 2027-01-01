@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { maxSellable } from '@/lib/amm';
 import { api, type WatchedMarket } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { breakEvenPercent, rememberForecast, SURE_LEVELS } from '@/lib/forecasts';
 import { shortAddress, stroopsToXlm, stroopsToXlmExact } from '@/lib/format';
 import { closingTime, sideText } from '@/lib/market-line';
 import type { Position } from '@/lib/portfolio';
@@ -21,6 +22,8 @@ interface Order {
   side: Side;
   amount: string;
   quote: Extract<Quote, { ok: true }>;
+  /** How sure they said they are, in percent. Only asked when forecasting a market's question. */
+  sure: number | null;
   collectFirst?: { call: TradeCall; payout: bigint };
 }
 
@@ -84,9 +87,11 @@ export function TradeForm({
   /** As much of a side as can be sold in one go, ready for the amount field. */
   const allOf = (s: Side) => stroopsToXlmExact(maxSellable(s, heldOn(s), poolYes, poolNo, feeBps));
   const sellableSide: Side = heldOn('Yes') > 0n ? 'Yes' : 'No';
-  /** Null until they pick: nobody should bet on a side we chose for them. */
+  /** Null until they pick: nobody should forecast a side we chose for them. */
   const [picked, setSide] = useState<Side | null>(initialMode === 'sell' ? sellableSide : (initialSide ?? null));
   const side = picked ?? 'Yes';
+  /** Null until they say: a number we filled in would teach them nothing. */
+  const [sure, setSure] = useState<number | null>(null);
   const [amount, setAmount] = useState(() => (initialMode === 'sell' ? allOf(sellableSide) : '10'));
   /**
    * The order on the review step, fixed when the user gets there. Exactly this
@@ -121,6 +126,8 @@ export function TradeForm({
   const balance = funds === null ? null : funds + collect;
   const priced = quoteTrade({ mode, side, amount, poolYes, poolNo, feeBps, balance, held });
   const quote: Quote = priced.ok && !picked ? { ok: false, message: 'Pick a side to see what you could win or lose.', pristine: true } : priced;
+  const asksSure = !!market && mode === 'buy' && !!picked;
+  const needsSure = asksSure && sure === null;
   const busy = phase !== null;
   /** How a side is named in a sentence. */
   const name = (s: Side) => (market ? sideText(market.strikePriceCents, s) : s.toUpperCase());
@@ -148,6 +155,8 @@ export function TradeForm({
 
   function pickSide(next: Side) {
     edit(() => {
+      // Being 80% sure of one side says nothing about the other.
+      if (next !== picked) setSure(null);
       setSide(next);
       if (mode === 'sell') setAmount(allOf(next));
     });
@@ -172,12 +181,14 @@ export function TradeForm({
     const text =
       order.mode === 'buy'
         ? market
-          ? 'Bet placed.'
+          ? 'Forecast placed.'
           : `Bought about ${stroopsToXlm(agreed.receive)} ${name(order.side)} shares.`
         : `Sold. About ${stroopsToXlm(agreed.receive)} XLM is back in your balance.`;
     const ok = await run(wallet, { contractId, fn: order.mode, args: agreed.args }, text, order.collectFirst?.call);
+    if (ok && order.sure !== null) rememberForecast(wallet.address, { contractId, side: order.side, sure: order.sure });
     leaveReview();
     if (ok) {
+      setSure(null);
       setMode('buy');
       setAmount('10');
       onDone?.();
@@ -232,6 +243,11 @@ export function TradeForm({
           {order.mode === 'buy' ? (
             <>
               {first && <Row label="First">We collect your {stroopsToXlm(first.payout)} XLM from last round</Row>}
+              {order.sure !== null && (
+                <Row label="Your forecast">
+                  {order.sure}% sure it&rsquo;s {called}
+                </Row>
+              )}
               <Row label="You pay">{paid} XLM</Row>
               <Row label={market ? `If XLM is ${called} at ${closes}` : 'You get'}>
                 {market && 'You get '}about {stroopsToXlm(agreed.receive)} {unitOf(order.side)}
@@ -287,12 +303,12 @@ export function TradeForm({
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (!quote.ok || busy) return;
+        if (!quote.ok || needsSure || busy) return;
         clearResult();
         onTouched?.();
         setCameFromSignIn(!wallet);
         touched.current = true;
-        setOrder({ mode, side, amount, quote, collectFirst: mode === 'buy' && collect > 0n ? collectFirst : undefined });
+        setOrder({ mode, side, amount, quote, sure: asksSure ? sure : null, collectFirst: mode === 'buy' && collect > 0n ? collectFirst : undefined });
       }}
     >
       {/* With somewhere to go back to, buying or selling was already chosen there. */}
@@ -340,6 +356,26 @@ export function TradeForm({
         })}
       </div>
 
+      {asksSure && (
+        <fieldset disabled={busy}>
+          <legend className="text-sm font-medium">How sure are you?</legend>
+          <div className="mt-1.5 grid grid-cols-[repeat(auto-fit,minmax(3.5rem,1fr))] gap-1.5">
+            {SURE_LEVELS.map((level) => (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={sure === level}
+                onClick={() => edit(() => setSure(level))}
+                className={cn(CHOICE, 'min-h-12 px-1 py-1 text-center font-semibold', sure === level ? CHOICE_ON : CHOICE_OFF)}
+              >
+                {level}%
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-sm text-[var(--muted)]">50% is a coin flip. 99% means you&rsquo;d be shocked to be wrong.</p>
+        </fieldset>
+      )}
+
       <div>
         <div className="flex items-end justify-between">
           <label htmlFor={inputId} className="text-sm font-medium">
@@ -379,7 +415,7 @@ export function TradeForm({
       {mode === 'buy' && collect > 0n && (
         <p className="text-sm text-[var(--muted)]">
           Uses your {stroopsToXlm(collect)} XLM winnings from last round. You&rsquo;ll confirm twice: once to collect them,
-          once to place this bet.
+          once to place this forecast.
         </p>
       )}
 
@@ -416,7 +452,13 @@ export function TradeForm({
         <QuoteProblem quote={quote} id={messageId} address={wallet?.address} />
       )}
 
-      <Button type="submit" size="lg" className="w-full" disabled={busy || !quote.ok}>
+      {asksSure && quote.ok && (
+        <p aria-live="polite" className="border-l-4 border-[var(--star)] pl-3 text-pretty">
+          {priceCheck(breakEvenPercent(quote.amount, quote.receive), sure)}
+        </p>
+      )}
+
+      <Button type="submit" size="lg" className="w-full" disabled={busy || !quote.ok || needsSure}>
         {phase
           ? PHASE_LABEL[phase]
           : mode === 'sell'
@@ -425,10 +467,12 @@ export function TradeForm({
               : 'Sell'
             : !picked
               ? 'Pick a side'
+              : needsSure
+              ? 'Say how sure you are'
               : market
               ? quote.ok
-                ? `Bet ${stroopsToXlmExact(quote.amount)} XLM`
-                : 'Bet'
+                ? `Forecast with ${stroopsToXlmExact(quote.amount)} XLM`
+                : 'Forecast'
               : `Buy ${name(side)}`}
       </Button>
       {onCancel && !busy && <BackButton onClick={onCancel} />}
@@ -439,6 +483,13 @@ export function TradeForm({
       )}
     </form>,
   );
+}
+
+/** The price read as a chance, next to the student's own: the core idea of the lesson, at the moment it matters. */
+function priceCheck(needed: number, sure: number | null): string {
+  const base = `At this price you need to be right at least ${needed}% of the time to break even.`;
+  if (sure === null) return base;
+  return sure >= needed ? `${base} You said ${sure}%, so by your own numbers that’s a good price.` : `${base} You said ${sure}%, so by your own numbers that’s a bad price.`;
 }
 
 const CHOICE = 'min-h-16 rounded-xl border px-3 py-2.5 text-left tabular-nums transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';

@@ -21,6 +21,10 @@
   --no-soft: #fdeaee;
   --warn: #8f5c12;
   --warn-soft: #fff7e6;
+  /* Highlighter yellow. For marks only, never text. */
+  --star: #ffd43b;
+  --highlight: #ffe46b;
+  --grid: #dfe6f5;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -43,6 +47,9 @@
     --no-soft: #341019;
     --warn: #e6c072;
     --warn-soft: #2a2213;
+    --star: #ffd43b;
+    --highlight: #6b5200;
+    --grid: #1a2030;
   }
 }
 
@@ -61,6 +68,22 @@ body {
   color: var(--ink);
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* The squared paper of a maths notebook, behind the first screen. */
+.graph-paper {
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: center top;
+}
+
+/* One word marked with a highlighter. */
+.highlight {
+  padding: 0 0.12em;
+  margin: 0 -0.04em;
+  border-radius: 0.12em;
+  background: linear-gradient(var(--highlight), var(--highlight)) 0 72% / 100% 42% no-repeat;
 }
 
 /* The one deliberate "moment" — see components/result-reveal.tsx. */

@@ -16,13 +16,14 @@ import { useSpotPrice } from '@/lib/use-spot-price';
 import { useFeaturedMarket } from './use-featured-market';
 
 const STAKE = '10';
-const HEADLINE = 'text-balance text-[clamp(min(2.5rem,14vw),8vw,5rem)] font-extrabold leading-none tracking-tight';
+const HEADLINE = 'text-balance text-2xl font-bold leading-tight tracking-tight sm:text-3xl';
+const PANEL = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-7';
 const CHOICE =
   'flex min-h-24 flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-4 text-center transition-colors hover:border-[var(--accent-ink)] hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';
 
 /**
  * The question that is open right now, as the page itself. Answering it opens
- * the app with that side chosen: betting stays in the app, which refuses to
+ * the app with that side chosen: forecasting stays in the app, which refuses to
  * run inside other sites.
  */
 export function LiveQuestion() {
@@ -44,8 +45,8 @@ export function LiveQuestion() {
   if (isPending) return <MarketSkeleton />;
   if (!market) {
     return (
-      <div className="space-y-6">
-        <h1 className={HEADLINE}>{spot ? `XLM is $${showUsd(spot)} now` : 'Guess the price of XLM'}</h1>
+      <div className={`${PANEL} space-y-5`}>
+        <h2 className={HEADLINE}>{spot ? `XLM is $${showUsd(spot)} now` : 'Forecast the price of XLM'}</h2>
         {isError ? (
           <ErrorState
             title="Couldn't load the current question"
@@ -55,7 +56,7 @@ export function LiveQuestion() {
           />
         ) : (
           <>
-            <p className="text-xl text-[var(--muted)]">No question is open yet. You can see how past ones ended.</p>
+            <p className="text-lg text-[var(--muted)]">No question is open yet. You can see how past ones ended.</p>
             <Link href="/trade" className={buttonVariants({ size: 'lg' })}>
               See past results
             </Link>
@@ -80,12 +81,12 @@ export function LiveQuestion() {
       : null;
 
   return (
-    <div>
-      <h1 className={HEADLINE}>
+    <div className={PANEL}>
+      <h2 className={HEADLINE}>
         Will XLM be {sideText(market.strikePriceCents, 'Yes')} at {closingTime(market.expiry, now)}?
-      </h1>
-      <p className="mb-8 mt-4 text-pretty text-lg text-[var(--muted)] sm:mb-12 sm:text-xl">
-        XLM is a digital coin. Guess its price with free test money. Closes in {formatCountdown(market.expiry, now)}.
+      </h2>
+      <p className="mb-6 mt-2 text-pretty text-[var(--muted)]">
+        XLM is a digital coin. Closes in {formatCountdown(market.expiry, now)}.
       </p>
       {spot && <PriceLine strikePriceCents={market.strikePriceCents} usd={spot} />}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-3">

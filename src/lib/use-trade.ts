@@ -64,7 +64,7 @@ export function useTrade(kind: ContractKind) {
       wallet: StoredWallet,
       call: TradeCall,
       successText: string,
-      /** Runs first and must succeed: collecting last round's winnings to fund this bet. */
+      /** Runs first and must succeed: collecting last round's winnings to fund this forecast. */
       before?: TradeCall,
     ): Promise<boolean> => {
       if (lock.current) return false;
@@ -84,7 +84,7 @@ export function useTrade(kind: ContractKind) {
         const text = err instanceof ApiError ? messageFromApiError(err, kind) : humanizeWebAuthnError(err, 'trade');
         setResult({
           tone: mayHaveLanded(err) ? 'uncertain' : 'error',
-          text: collected ? `Your winnings were collected, but the new bet wasn't confirmed. ${text}` : text,
+          text: collected ? `Your winnings were collected, but the new forecast wasn't confirmed. ${text}` : text,
         });
         if (isUnauthorized(err)) expireSession();
         return false;

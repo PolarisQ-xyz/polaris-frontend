@@ -25,7 +25,7 @@ export default function HomePage() {
   const open = markets ? rankMarkets(markets, now) : [];
 
   // Kept for as long as this screen is: the market must not change under
-  // someone filling in a bet, and whoever watched it close should see how it ended.
+  // someone filling in a forecast, and whoever watched it close should see how it ended.
   const [shownId, setShownId] = useState<string | null>(null);
   if (shownId === null && open.length > 0) setShownId(open[0].contractId);
 

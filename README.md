@@ -3,12 +3,15 @@
 [![CI](https://github.com/PolarisQ-xyz/polaris-frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/PolarisQ-xyz/polaris-frontend/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-Next.js 16 web app for **Polaris** — a fully-collateralized, non-custodial
-prediction-market platform on Stellar. Trade binary markets and continuous
-perpetuals, sign in with a passkey (no seed phrase, no browser extension),
-and embed any market on a third-party site. Entirely backend-mediated:
-every read and write goes through `polaris-oracle`'s REST API — there's no
-direct Soroban RPC or wallet-extension SDK in this app at all.
+Next.js 16 web app for **Polaris**, which teaches how chance works by having
+students make forecasts. They call a live price, say how sure they are, and
+see whether they are right as often as they think. It is made for economics
+and statistics classes, aged 16 and over, and uses free test money only.
+
+Underneath is a fully collateralized prediction market on Stellar testnet:
+passkey sign-in (no seed phrase, no browser extension), sponsored fees and
+on-chain settlement. Every read and write goes through `polaris-oracle`'s REST
+API; there's no direct Soroban RPC or wallet-extension SDK in this app at all.
 
 This is one of three repos that make up Polaris:
 
@@ -45,6 +48,12 @@ its server on Stellar testnet. What was built during Stellar Hacks: Full Orbit i
 
 ## Features
 
+- **"How sure are you?"** Every forecast comes with a confidence from 50% to
+  99%. Next to it, the price is shown as the share of the time you need to be
+  right to break even.
+- **Track record.** `/forecasts` compares what you said with how often it came
+  true (`lib/forecasts.ts`). Kept in the browser only, never sent anywhere.
+- **Ready-made lesson.** `/teach` is a 45-minute plan for teachers.
 - **Passkey sign-in, no seed phrase.** WebAuthn (Face ID / Touch ID /
   Windows Hello) registers a Soroban smart-wallet address; the backend
   sponsors every gas fee.
@@ -127,7 +136,8 @@ Freighter to play.
 | `/market/[id]` | Classic market detail + trade |
 | `/perpetuals` | Perpetual market list |
 | `/perpetual/[id]` | Perpetual detail + trade |
-| `/bets` | Portfolio |
+| `/forecasts` | Track record and portfolio (`/bets` redirects here) |
+| `/teach` | Lesson plan for teachers |
 | `/admin/create` | Admin-gated market creation |
 | `/docs` | Public trust-model documentation |
 | `/embed/[id]` | Embeddable market widget (iframe target) |

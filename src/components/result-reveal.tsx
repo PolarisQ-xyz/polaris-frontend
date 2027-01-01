@@ -5,7 +5,7 @@ import { didWin, redeemableValue, type MarketStatus, type Position } from '@/lib
 import { stroopsToXlm } from '@/lib/format';
 
 /**
- * The one deliberate "moment" in this app — what a bettor sees the instant
+ * The one deliberate "moment" in this app — what someone sees the instant
  * their market resolves, replacing the plain "Trading is closed" text.
  * Reuses `didWin`/`redeemableValue` from `lib/portfolio.ts` rather than
  * re-deriving win/loss here — a second copy of that math is exactly the
@@ -38,13 +38,13 @@ export function ResultReveal({
   const payout = redeemableValue(status, position);
 
   const headline =
-    tone === 'neutral' ? 'Market cancelled' : tone === 'won' ? 'You won' : 'You lost this one';
+    tone === 'neutral' ? 'Round cancelled' : tone === 'won' ? 'You called it' : 'Not this time';
   const detail =
     tone === 'neutral'
       ? `You get back ${stroopsToXlm(payout)} XLM`
       : tone === 'won'
         ? `You get ${stroopsToXlm(payout)} XLM`
-        : 'This bet pays nothing.';
+        : 'This forecast pays nothing.';
 
   return (
     <div
