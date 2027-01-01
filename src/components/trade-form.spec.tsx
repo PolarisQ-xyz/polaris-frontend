@@ -18,7 +18,10 @@ const XLM = 10_000_000n;
 type Props = Partial<React.ComponentProps<typeof TradeForm>>;
 
 async function setup(first: Props) {
-  const run = vi.fn(async () => 'success' as const);
+  const run = vi.fn(async (...args: Parameters<React.ComponentProps<typeof TradeForm>['trade']['run']>) => {
+    args[4]?.();
+    return true;
+  });
   const el = document.body.appendChild(document.createElement('div'));
   const root = createRoot(el);
   const client = new QueryClient();
@@ -85,6 +88,7 @@ describe('TradeForm review step', () => {
       expect.objectContaining({ fn: 'buy', args: expect.objectContaining({ collateral_amount: String(5n * XLM) }) }),
       expect.anything(),
       undefined,
+      expect.any(Function),
     );
   });
 
@@ -169,17 +173,10 @@ describe('TradeForm confidence', () => {
   });
 
   it('remembers nothing when it was not placed', async () => {
-    const t = await setup({ trade: { run: async () => 'error' as const, phase: null, result: null, clearResult: () => {} } });
+    const t = await setup({ trade: { run: async () => false, phase: null, result: null, clearResult: () => {} } });
     await t.review();
     await t.click(/Confirm and pay/);
     expect(loadForecasts('CWALLET')).toEqual([]);
-  });
-
-  it('remembers it when the trade may have gone through', async () => {
-    const t = await setup({ trade: { run: async () => 'uncertain' as const, phase: null, result: null, clearResult: () => {} } });
-    await t.review();
-    await t.click(/Confirm and pay/);
-    expect(loadForecasts('CWALLET')).toHaveLength(1);
   });
 
   it('does not carry an answer over to the other side through Sell', async () => {

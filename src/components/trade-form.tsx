@@ -189,11 +189,12 @@ export function TradeForm({
           ? 'Forecast placed.'
           : `Bought about ${stroopsToXlm(agreed.receive)} ${name(order.side)} shares.`
         : `Sold. About ${stroopsToXlm(agreed.receive)} XLM is back in your balance.`;
-    const outcome = await run(wallet, { contractId, fn: order.mode, args: agreed.args }, text, order.collectFirst?.call);
-    // An uncertain trade may well have gone through, and then the forecast counts.
-    if (outcome && outcome !== 'error' && order.sure !== null) rememberForecast(wallet.address, { contractId, side: order.side, sure: order.sure });
+    const { mode: placed, side: on, sure: said } = order;
+    const ok = await run(wallet, { contractId, fn: placed, args: agreed.args }, text, order.collectFirst?.call, () => {
+      if (said !== null) rememberForecast(wallet.address, { contractId, side: on, sure: said });
+    });
     leaveReview();
-    if (outcome === 'success') {
+    if (ok) {
       setSure(null);
       setMode('buy');
       setAmount('10');

@@ -35,7 +35,7 @@ function AppFrame({ children }: { children: React.ReactNode }) {
               aria-current={onForecasts ? 'page' : undefined}
               className="inline-flex min-h-11 items-center whitespace-nowrap font-semibold text-[var(--muted)] hover:text-[var(--ink)] aria-[current]:text-[var(--ink)]"
             >
-              My forecasts
+              Forecasts
             </Link>
             <AccountMenu />
           </div>

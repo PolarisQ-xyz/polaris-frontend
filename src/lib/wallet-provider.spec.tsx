@@ -165,4 +165,28 @@ describe('a trade that fails', () => {
     await act(async () => void (await trade.run(wallet, buy, 'ok', { contractId: 'COLD', fn: 'redeem', args: {} })));
     expect(send).toHaveBeenCalledTimes(1);
   });
+
+  it('reports a trade as landed before refreshing, and only if it was sent and may have worked', async () => {
+    const landed = vi.fn();
+    const go = (before?: typeof collect) => act(async () => void (await trade.run(wallet, buy, 'ok', before, landed)));
+    const collect = { contractId: 'COLD', fn: 'redeem' as const, args: {} };
+    const send = vi.spyOn(api, 'emailTrade');
+    await mount();
+    const maybe = new ApiError('timeout', 'x', { mayHaveLanded: true });
+
+    send.mockResolvedValueOnce({ txHash: 'a' });
+    landed.mockImplementationOnce(() => expect(window.localStorage.getItem('polaris.contracts.CEMAIL')).toBeNull());
+    await go();
+    expect(landed).toHaveBeenCalledTimes(1);
+
+    send.mockRejectedValueOnce(maybe);
+    await go();
+    expect(landed).toHaveBeenCalledTimes(2);
+
+    send.mockRejectedValueOnce(maybe); // collecting failed, so the trade was never sent
+    await go(collect);
+    send.mockRejectedValueOnce(new ApiError('http', 'x', { status: 400, serverMessage: 'no' }));
+    await go();
+    expect(landed).toHaveBeenCalledTimes(2);
+  });
 });

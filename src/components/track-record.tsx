@@ -123,7 +123,7 @@ export function TrackRecordCard({ address }: { address: string }) {
               </table>
             )}
             {record.levels.length > 0 && (
-              <p className="mt-2 text-sm text-[var(--muted)]">The yellow mark is what you said. The closer the blue bar ends to it, the better you judged.</p>
+              <p className="mt-2 text-sm text-[var(--muted)]">The yellow mark is what you said. Over many forecasts, good judgement brings the end of the blue bar close to it.</p>
             )}
             {failed > 0 && (
               <p className="mt-2 text-sm text-[var(--muted)]">

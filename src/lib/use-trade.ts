@@ -66,8 +66,10 @@ export function useTrade(kind: ContractKind) {
       successText: string,
       /** Runs first and must succeed: collecting last round's winnings to fund this forecast. */
       before?: TradeCall,
-    ): Promise<TradeResult['tone'] | null> => {
-      if (lock.current) return null;
+      /** Called as soon as the trade is known, or may turn out, to have gone through. Not after the refresh below: people close the page. */
+      onLanded?: () => void,
+    ): Promise<boolean> => {
+      if (lock.current) return false;
       lock.current = true;
       setPhase('preparing');
       setResult(null);
@@ -79,7 +81,8 @@ export function useTrade(kind: ContractKind) {
         }
         const { txHash } = await callAsWallet(wallet, call.contractId, call.fn, call.args, kind, setPhase);
         setResult({ tone: 'success', text: successText, txHash });
-        return 'success';
+        onLanded?.();
+        return true;
       } catch (err) {
         const text = err instanceof ApiError ? messageFromApiError(err, kind) : humanizeWebAuthnError(err, 'trade');
         const tone = mayHaveLanded(err) ? 'uncertain' : 'error';
@@ -88,7 +91,9 @@ export function useTrade(kind: ContractKind) {
           text: collected ? `Your winnings were collected, but the new forecast wasn't confirmed. ${text}` : text,
         });
         if (isUnauthorized(err)) expireSession();
-        return tone;
+        // With winnings still uncollected, the trade itself was never sent.
+        if (tone === 'uncertain' && (!before || collected)) onLanded?.();
+        return false;
       } finally {
         // Also after failures: a lost answer may have been a success, and a
         // refused price means the numbers on screen are stale.
