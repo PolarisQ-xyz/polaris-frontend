@@ -359,7 +359,7 @@ export function TradeForm({
       {asksSure && (
         <fieldset disabled={busy}>
           <legend className="text-sm font-medium">How sure are you?</legend>
-          <div className="mt-1.5 grid grid-cols-[repeat(auto-fit,minmax(3.5rem,1fr))] gap-1.5">
+          <div className="mt-1.5 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
             {SURE_LEVELS.map((level) => (
               <button
                 key={level}
